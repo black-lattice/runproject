@@ -1,7 +1,7 @@
 {
   "name": "runproject",
   "private": true,
-  "version": "0.1.14",
+  "version": "0.1.15",
   "type": "module",
   "scripts": {
     "icons": "node scripts/generate-icons.mjs",
@@ -25,6 +25,7 @@
     "@tauri-apps/plugin-dialog": "^2.4.2",
     "@tauri-apps/plugin-opener": "^2",
     "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-web-links": "^0.12.0",
     "antd": "^6.6.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

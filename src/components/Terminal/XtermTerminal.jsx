@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { Terminal } from 'xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, emit } from '@tauri-apps/api/event';
+import { openUrl } from '@tauri-apps/plugin-opener';
+import { toast } from '@/hooks/use-toast';
 import { useAppStore } from '@/store/useAppStore';
 import { useAppAppearance } from '@/components/AppTheme';
 import 'xterm/css/xterm.css';
@@ -90,8 +93,26 @@ const XtermTerminal = ({
 			}
 		};
 
-		// 创建终端实例
+		// 纯文本网址和 OSC 8 超链接共用打开方式，悬停时显示实际目标。
+		const isMac = /Mac/.test(navigator.platform);
+		const linkHandler = {
+			activate(event, url) {
+				if (event.button !== 0 || !(isMac ? event.metaKey : event.ctrlKey)) return;
+				if (terminal.hasSelection() || !/^https?:\/\//i.test(url)) return;
+				openUrl(url).catch(() => {
+					toast({ title: '无法在默认浏览器中打开链接', variant: 'destructive' });
+				});
+			},
+			hover(_event, url) {
+				terminal.element.title = `${isMac ? '⌘' : 'Ctrl'} + 单击打开 ${url}`;
+			},
+			leave() {
+				terminal.element.removeAttribute('title');
+			}
+		};
+
 		terminal = new Terminal({
+			linkHandler,
 			cursorBlink: true,
 			fontSize: 14,
 			minimumContrastRatio: 4.5,
@@ -104,6 +125,7 @@ const XtermTerminal = ({
 
 		fitAddon = new FitAddon();
 		terminal.loadAddon(fitAddon);
+		terminal.loadAddon(new WebLinksAddon(linkHandler.activate, linkHandler));
 		terminal.open(containerRef.current);
 
 		terminalRef.current = terminal;

@@ -15,7 +15,7 @@ function load(file, imports, globals) {
   return module.exports;
 }
 
-function terminalHarness({ id = 'terminal-1', alive = true, delayedListen = false } = {}) {
+function terminalHarness({ id = 'terminal-1', alive = true, delayedListen = false, imports = {} } = {}) {
   const effects = [], listeners = {}, calls = [], output = [], pendingListen = deferred();
   let heartbeat, closed = 0, disposed = 0;
   let fit = 0;
@@ -41,10 +41,12 @@ function terminalHarness({ id = 'terminal-1', alive = true, delayedListen = fals
     } },
     '@/store/useAppStore': { useAppStore: { getState: () => ({ runningCommands: {} }) } },
     '@/components/AppTheme': { useAppAppearance: () => ({ isDark: true }) },
+    '@/hooks/use-toast': { toast() {} },
     './useTerminalViewport': { __esModule: true, default: () => () => { fit++; return true; }, terminalTheme: () => ({}) },
     'xterm/css/xterm.css': {},
+    ...imports,
   }, {
-    atob, btoa, TextDecoder, TextEncoder, Uint8Array,
+    atob, btoa, TextDecoder, TextEncoder, Uint8Array, navigator: { platform: 'MacIntel' },
     requestAnimationFrame: callback => { queueMicrotask(callback); return 1; },
     setInterval: callback => { heartbeat = callback; return 1; }, clearInterval: () => { heartbeat = null; },
   });
@@ -53,6 +55,43 @@ function terminalHarness({ id = 'terminal-1', alive = true, delayedListen = fals
   const cleanup = effects.map(effect => effect());
   return { calls, output, listeners, pendingListen, cleanup: () => cleanup.forEach(fn => fn?.()), heartbeat: () => heartbeat?.(), closed: () => closed, disposed: () => disposed, fit: () => fit };
 }
+
+test('Cmd + left click opens terminal web links in the default browser', async t => {
+  // Run xterm with its real buffer and addons, without mounting a browser DOM.
+  const self = {};
+  vm.runInNewContext(readFileSync(require.resolve('xterm'), 'utf8'), { self, setTimeout, clearTimeout });
+  let terminal, provider;
+  class HeadlessTerminal extends self.Terminal {
+    open() { terminal = this; }
+    registerLinkProvider(value) { provider = value; return super.registerLinkProvider(value); }
+  }
+  const opened = [];
+  const env = terminalHarness({ id: 'script-1', imports: {
+    xterm: { Terminal: HeadlessTerminal },
+    '@xterm/addon-fit': require('@xterm/addon-fit'),
+    '@tauri-apps/plugin-opener': { openUrl: async url => opened.push(url) },
+  } });
+  t.after(env.cleanup);
+  await tick();
+  const url = 'http://localhost:5173/app?mode=dev#preview';
+  await new Promise(resolve => terminal.write(`服务地址 \x1b[36m${url}\x1b[0m`, resolve));
+  assert.ok(provider, 'terminal output must have a web link provider');
+  const row = terminal.buffer.active.cursorY + 1;
+  const [link] = await new Promise(resolve => provider.provideLinks(row, resolve));
+  assert.equal(link.text, url);
+  const cmdClick = { button: 0, metaKey: true };
+  link.activate({ button: 0 }, link.text);
+  link.activate({ button: 0, ctrlKey: true }, link.text);
+  link.activate({ button: 2, metaKey: true }, link.text);
+  assert.deepEqual(opened, []);
+  link.activate(cmdClick, link.text);
+  assert.deepEqual(opened, [url]);
+
+  const oscLink = terminal.options.linkHandler;
+  oscLink.activate(cmdClick, 'file:///tmp/output');
+  oscLink.activate(cmdClick, 'https://example.com/docs');
+  assert.deepEqual(opened, [url, 'https://example.com/docs']);
+});
 
 test('attaching and remounting a live terminal restores logs without spawning or closing a PTY', async () => {
   for (let i = 0; i < 2; i++) {
