@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { PAGE_CONFIGS } from "@/config/routes";
 import { useProductivityData } from "@/store/dataSync";
 import {
   newReminders,
@@ -32,15 +33,16 @@ export default function ReminderBridge() {
     });
     if (!due.length) return;
     toast({
-      title: due.length === 1 ? "任务到期提醒" : `${due.length} 个任务到期`,
-      description: due
-        .slice(0, 3)
-        .map((task) => task.title)
-        .join("、"),
+      title: due.length === 1 ? "待办到期提醒" : `${due.length} 个待办到期`,
+      description: (
+        <span className="block max-h-40 overflow-y-auto break-words">
+          {due.map((task) => task.title).join("、")}
+        </span>
+      ),
       action: (
         <ToastAction
-          altText="查看到期任务"
-          onClick={() => navigate("/welcome?notifications=1")}
+          altText="查看待办"
+          onClick={() => navigate(PAGE_CONFIGS.welcome.path)}
         >
           查看
         </ToastAction>

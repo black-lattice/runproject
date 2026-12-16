@@ -26,9 +26,11 @@
   --radius: 0.625rem;
   --page-padding: 24px;
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Inter Variable", Inter, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei UI",
     "Microsoft YaHei", sans-serif;
-  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --font-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, Menlo, Consolas,
+    "Liberation Mono", monospace;
   --shadow-popover: 0 8px 28px hsl(220 20% 12% / 0.12);
 }
 .dark {
@@ -58,6 +60,7 @@ body {
   background: hsl(var(--background));
   color: hsl(var(--foreground));
   font-family: var(--font-sans);
+  font-variant-ligatures: none;
   font-size: 14px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
@@ -92,47 +95,31 @@ pre,
 }
 .app-shell,
 .page-loading,
-.task-home,
-.task-main,
 .project-page,
 .project-main,
 .settings-page,
 .settings-content,
 .terminal-page,
 .terminal-empty,
-.formatter-page,
-.tool-overlay,
-.tool-window {
+.formatter-page {
   background: hsl(var(--background));
   color: hsl(var(--foreground));
 }
-.app-titlebar,
-.task-rail {
-  background: hsl(var(--sidebar));
-}
 .app-titlebar {
+  background: hsl(var(--sidebar));
   border-bottom: 1px solid hsl(var(--border));
 }
 .app-sidebar,
-.settings-sidebar,
-.task-sidebar {
+.settings-sidebar {
   background: hsl(var(--sidebar));
   border-color: hsl(var(--border));
-}
-.app-sidebar,
-.settings-sidebar {
   flex-shrink: 0;
   width: 248px;
 }
-.task-detail,
-.task-home .task-detail-body,
-.task-home .task-detail-toolbar,
-.task-home .task-detail-footer,
 .terminal-toolbar,
 .formatter-toolbar,
 .formatter-panel,
-.formatter-editor,
-.tool-window-head {
+.formatter-editor {
   background: hsl(var(--card));
   color: hsl(var(--foreground));
 }
@@ -140,6 +127,10 @@ pre,
   background: transparent;
   color: hsl(var(--muted-foreground));
   font-size: 13px;
+}
+.app-fixed-menu.ant-menu-horizontal:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
 }
 .app-fixed-menu.ant-menu-horizontal > .ant-menu-item {
   color: hsl(var(--muted-foreground));
@@ -163,338 +154,26 @@ pre,
 }
 
 /* Navigation uses the same accent in every view. */
-.settings-nav-item,
-.task-nav-item,
-.task-antd-menu .ant-menu-item,
-.task-home .task-rail-button.ant-btn {
+.settings-nav-item {
   color: hsl(var(--muted-foreground));
   font-size: 14px;
   font-weight: 400;
 }
-.settings-nav-item:hover,
-.task-nav-item:hover,
-.task-antd-menu .ant-menu-item:hover,
-.task-home .task-rail-button.ant-btn:hover {
+.settings-nav-item:hover {
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
 }
-.settings-nav-item.settings-nav-item-active,
-.task-nav-item.is-active,
-.task-antd-menu .ant-menu-item-selected,
-.task-home .task-rail-button.ant-btn.is-active {
+.settings-nav-item.settings-nav-item-active {
   background: hsl(var(--accent));
   color: hsl(var(--primary));
   font-weight: 500;
 }
-.task-home .task-rail-button.ant-btn.is-active {
-  box-shadow: inset 3px 0 hsl(var(--primary));
-}
-.task-home .task-rail-button.ant-btn .anticon {
-  color: inherit;
-}
-.task-antd-menu.ant-menu {
-  background: transparent;
-}
-.task-sidebar-divider,
-.task-detail-top-divider {
-  background: hsl(var(--border));
-}
-.task-sidebar-section-heading,
-.task-sidebar-note-heading,
-.task-sidebar-note-title,
-.task-menu-count,
-.task-created-date,
-.task-category-badge {
-  color: hsl(var(--muted-foreground));
-  font-size: 12px;
-  font-weight: 400;
-}
-.task-sidebar-note {
-  background: hsl(var(--muted));
-  color: hsl(var(--muted-foreground));
-  line-height: 1.6;
-}
-.task-list-dot {
-  background: hsl(var(--primary));
-}
-.dot-1 {
-  background: hsl(var(--warning));
-}
-.dot-2 {
-  background: hsl(var(--success));
-}
-.dot-3,
-.dot-4 {
-  background: hsl(var(--muted-foreground));
-}
-.task-sidebar-section-toggle:hover,
-.task-sidebar-note-heading:hover {
-  color: hsl(var(--foreground));
-}
 
-/* Tasks and their detail pane share body and metadata sizes. */
-.task-main-header h1,
-.tool-window-head h2,
 .page-title {
   font-size: 22px;
   line-height: 1.4;
   font-weight: 600;
   letter-spacing: -0.02em;
-}
-.task-main {
-  padding: var(--page-padding);
-}
-.task-main-header {
-  gap: 16px;
-}
-.task-section {
-  margin-bottom: 24px;
-}
-.task-section-title {
-  color: hsl(var(--muted-foreground));
-  font-size: 12px;
-  font-weight: 500;
-}
-.task-row {
-  color: hsl(var(--foreground));
-  min-height: 44px;
-  padding: 10px 12px;
-  font-size: 14px;
-}
-.task-row:hover {
-  background: hsl(var(--muted));
-}
-.task-row.is-selected {
-  background: hsl(var(--accent));
-}
-.task-row.is-done {
-  color: hsl(var(--muted-foreground));
-}
-.task-home .task-quick-add,
-.task-home .task-inline-search,
-.task-search {
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius);
-  box-shadow: none;
-}
-.task-home .task-quick-add {
-  margin: 16px 0 24px;
-  padding: 8px 12px;
-  min-height: 42px;
-}
-.task-home .task-quick-add:focus-within,
-.task-home .task-inline-search:focus-within {
-  border-color: hsl(var(--primary));
-  box-shadow: 0 0 0 2px hsl(var(--primary) / 0.12);
-}
-.task-home .task-quick-add .ant-input,
-.task-home .task-inline-search .ant-input {
-  background: transparent;
-  color: hsl(var(--foreground));
-  font-size: 14px;
-}
-.task-home .task-main-actions .ant-btn,
-.task-list-action.ant-btn,
-.task-detail-flag.ant-btn,
-.task-detail-list-icon,
-.task-detail-list-trigger,
-.task-detail-date-picker,
-.task-detail-date-picker .ant-picker-input > input {
-  color: hsl(var(--muted-foreground));
-  font-size: 14px;
-}
-.task-home .task-main-actions .ant-btn:hover {
-  background: hsl(var(--muted));
-  color: hsl(var(--foreground));
-}
-.task-detail-date-picker.has-date .ant-picker-input > input {
-  color: hsl(var(--primary));
-}
-.task-home .task-detail-toolbar {
-  padding-inline: var(--page-padding);
-  min-height: 56px;
-}
-.task-home .task-detail-body {
-  padding: var(--page-padding);
-}
-.task-home .task-detail-body > .flex.items-start input {
-  font-size: 16px !important;
-  line-height: 1.5;
-  color: hsl(var(--foreground));
-}
-.task-home .task-detail-body textarea.task-detail-notes.ant-input {
-  font-size: 14px;
-  line-height: 1.8;
-  color: hsl(var(--foreground));
-}
-.task-home .task-detail-footer {
-  padding: 12px var(--page-padding);
-  font-size: 14px;
-}
-.task-detail-list-trigger {
-  font-size: 14px;
-}
-.task-rich-description {
-  color: hsl(var(--foreground));
-}
-.task-rich-description a,
-.task-rich-description p:not(:first-child)::before {
-  color: hsl(var(--primary));
-}
-.task-format-toolbar {
-  background: hsl(var(--popover));
-  color: hsl(var(--foreground));
-  box-shadow: var(--shadow-popover);
-  border-radius: var(--radius);
-}
-.task-empty,
-.task-home .task-empty.ant-empty {
-  background: hsl(var(--card));
-  color: hsl(var(--muted-foreground));
-  padding: 32px 16px;
-  border-color: hsl(var(--border));
-}
-.task-empty .ant-empty-description {
-  color: hsl(var(--muted-foreground));
-}
-.task-empty kbd {
-  background: hsl(var(--muted));
-  color: hsl(var(--muted-foreground));
-}
-.p-高 {
-  color: hsl(var(--destructive));
-  background: hsl(var(--destructive) / 0.1);
-}
-.p-中 {
-  color: hsl(var(--warning));
-  background: hsl(var(--warning) / 0.1);
-}
-.p-低 {
-  color: hsl(var(--muted-foreground));
-  background: hsl(var(--muted));
-}
-
-/* Calendar, timeline, matrix and kanban. */
-.tool-window-head {
-  min-height: 72px;
-  height: auto;
-  padding: 16px var(--page-padding);
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.tool-window-head > .flex {
-  flex-wrap: wrap;
-}
-.tool-columns {
-  padding: var(--page-padding);
-  gap: 16px;
-}
-.tool-column,
-.tool-day {
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius);
-  padding: 16px;
-}
-.tool-column h3,
-.tool-day-title {
-  color: hsl(var(--foreground));
-  font-size: 14px;
-  font-weight: 500;
-}
-.tool-column h3 span {
-  color: hsl(var(--muted-foreground));
-}
-.tool-task {
-  background: hsl(var(--muted));
-  color: hsl(var(--foreground));
-  font-size: 14px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-}
-.tool-task.is-done .tool-task-title {
-  color: hsl(var(--muted-foreground));
-  text-decoration: line-through;
-}
-.tool-task-title {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tool-task .task-category-list {
-  display: flex;
-  justify-content: flex-start;
-  max-width: 100%;
-  margin-top: 4px;
-}
-.tool-month-day .tool-task .task-category-list {
-  display: none;
-}
-.tool-columns.is-matrix {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.tool-column {
-  min-height: 240px;
-  max-height: calc(100vh - 156px);
-  overflow-y: auto;
-}
-.tool-columns.is-matrix .tool-column {
-  max-height: max(240px, calc((100vh - 172px) / 2));
-}
-.tool-task:hover {
-  background: hsl(var(--accent));
-  border-color: hsl(var(--primary) / 0.25);
-}
-.tool-month-grid,
-.tool-calendar-grid {
-  margin: 24px var(--page-padding);
-}
-.tool-month-day {
-  background: hsl(var(--card));
-}
-.tool-month-day.is-outside,
-.tool-month-weekday {
-  background: hsl(var(--muted));
-}
-.tool-month-number,
-.tool-month-weekday {
-  color: hsl(var(--muted-foreground));
-}
-.calendar-nav,
-.calendar-view-select {
-  background: hsl(var(--card));
-  color: hsl(var(--foreground));
-  border-radius: 8px;
-}
-.calendar-nav .ant-btn {
-  color: hsl(var(--foreground));
-}
-
-/* Portals inherit the same tokens as the page beneath them. */
-.task-more-dropdown .ant-dropdown-menu,
-.task-home .ant-dropdown .ant-dropdown-menu {
-  background: hsl(var(--popover));
-  border: 1px solid hsl(var(--border));
-  box-shadow: var(--shadow-popover);
-  border-radius: var(--radius);
-}
-.task-more-dropdown .ant-dropdown-menu-item,
-.task-home .ant-dropdown .ant-dropdown-menu-item,
-.task-search-result {
-  color: hsl(var(--foreground));
-}
-.task-more-dropdown .ant-dropdown-menu-item:hover,
-.task-home .ant-dropdown .ant-dropdown-menu-item:hover,
-.task-search-result:hover {
-  background: hsl(var(--muted));
-}
-.task-more-dropdown .ant-dropdown-menu-item-group-title,
-.task-search-result span:last-child {
-  color: hsl(var(--muted-foreground));
-}
-.task-more-dropdown .ant-dropdown-menu-item-divider {
-  background: hsl(var(--border));
 }
 
 /* Project workspace, settings and developer tools. */
@@ -584,16 +263,6 @@ pre,
   .settings-sidebar {
     width: 208px;
   }
-  .tool-columns {
-    grid-template-columns: 1fr;
-  }
-  .tool-calendar-grid.view-周,
-  .tool-month-grid {
-    min-width: 680px;
-  }
-  .tool-window {
-    overflow: auto;
-  }
   .settings-row {
     align-items: flex-start;
     flex-wrap: wrap;
@@ -601,13 +270,7 @@ pre,
   }
 }
 
-@media (max-width: 720px) {
-  .tool-columns.is-matrix {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Secondary pages follow the same quiet workspace hierarchy as tasks. */
+/* 各页面共用的标题和空状态。 */
 .page-heading {
   display: flex;
   flex: 0 0 auto;
@@ -828,300 +491,51 @@ pre,
   }
 }
 
-/* Homepage planning views: keep controls visible while the calendar scrolls. */
-.tool-window { min-height: 0; }
-.home-view-scroll { flex: 1; min-height: 0; overflow: auto; }
-.home-view-scroll .tool-month-grid { overflow: visible; min-height: 480px; }
-.home-view-scroll .tool-calendar-grid { overflow: visible; min-height: 400px; }
-.home-view-scroll .is-today { box-shadow: inset 0 0 0 1px hsl(var(--primary) / .5); }
-.home-calendar-controls { border-bottom: 1px solid hsl(var(--border)); }
-.home-agenda { display: grid; gap: 12px; padding: 16px; }
-.home-unscheduled { padding: 16px; border-top: 1px solid hsl(var(--border)); }
-.home-unscheduled h3 { margin: 0 0 12px; font-size: 14px; }
-.home-unscheduled-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(230px,1fr)); gap: 8px; }
-.tool-task-title { border: 0; background: transparent; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
-.tool-task:focus-within { outline: 2px solid hsl(var(--primary) / .6); outline-offset: 1px; }
-@media(max-width: 900px) {
-  .home-view-scroll .tool-month-grid, .home-view-scroll .tool-calendar-grid { min-width: 770px; }
-  .tool-window-head { align-items: flex-start; }
+.todo-page {
+  background: hsl(var(--card));
 }
-
-.home-mobile-nav { display: none; }
-.task-home { position: relative; }
-.task-home .task-detail-toolbar { display: flex; flex-direction: row-reverse; gap: 8px; }
-@media(max-width: 1100px) {
-  .task-home.small-detail-open.is-task-view .task-detail {
-    display: flex; position: absolute; inset: 0 0 0 auto;
-    width: min(440px, calc(100% - 52px)); z-index: 40;
-    background: hsl(var(--background)); box-shadow: -12px 0 32px #0003;
-  }
+.todo-editor {
+  box-shadow: inset 0 0 0 1px hsl(var(--input));
 }
-@media(max-width: 720px) { .home-mobile-nav { display: flex; } }
-
-.tool-columns.is-kanban { grid-template-columns: repeat(4,minmax(220px,1fr)); overflow: auto; }
-.tool-columns.is-timeline { grid-template-columns: repeat(5,minmax(220px,1fr)); overflow: auto; }
-
-.task-section-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-  min-width: 0;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  color: inherit;
+.todo-editor:focus-within {
+  outline: 1px solid hsl(var(--ring));
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px hsl(var(--primary) / 0.06);
+}
+.todo-row,
+.todo-field textarea.ant-input {
+  font-size: 14px;
+}
+.todo-field textarea.ant-input {
+  color: hsl(var(--foreground));
+  caret-color: hsl(var(--primary));
+}
+.todo-add {
   background: transparent;
-  text-align: left;
-  cursor: pointer;
+  color: hsl(var(--primary));
 }
-.task-section-toggle:focus-visible {
-  outline: 2px solid hsl(var(--primary));
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.task-rail-button { position: relative; }
-.home-notification-badge {
-  position: absolute;
-  top: -3px;
-  right: -5px;
-  min-width: 17px;
-  height: 17px;
-  padding-inline: 4px;
-  border-radius: 10px;
+.todo-check input:checked {
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
-  font-size: 10px;
-  line-height: 17px;
-  font-weight: 600;
 }
-.task-detail-list-trigger { min-width: 0; max-width: 55%; }
-.task-detail-list-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-title-button {
-  border: 0;
-  padding: 3px 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
-.task-title-button:focus-visible {
-  outline: 2px solid hsl(var(--primary));
-  outline-offset: 3px;
-  border-radius: 3px;
-}
-.task-main-header { align-items: flex-start; gap: 12px; }
-.task-main-header > div:first-child { min-width: 0; }
-.task-main-header h1 { overflow-wrap: anywhere; }
-.task-main-actions { justify-content: flex-end; }
-.task-row > :not(.task-title-button) { flex-shrink: 0; }
-
-/* Task details use the same Ant control size and a predictable field grid. */
-.task-home .task-detail-body {
-  container: task-detail / inline-size;
-}
-.task-detail-section,
-.task-detail-subtasks {
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid hsl(var(--border));
-}
-.task-detail-subtasks {
-  margin-top: 18px;
-  padding-top: 0;
-  border-top: 0;
-}
-.task-detail-section-title,
-.task-detail-subtasks-header h3 {
-  margin: 0;
-  color: hsl(var(--foreground));
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.6;
-}
-.task-detail-section-title,
-.task-detail-subtasks-header {
-  margin-bottom: 12px;
-}
-.task-detail-subtasks-count {
-  font-variant-numeric: tabular-nums;
-}
-.task-detail-subtask-row {
-  min-width: 0;
-  padding: 2px 0;
-  border-radius: 8px;
-}
-.task-detail-subtask-row:hover,
-.task-detail-subtask-row:focus-within {
-  background: hsl(var(--muted) / 0.55);
-}
-.task-detail-subtask-row.is-done .ant-input {
+.todo-composer.is-open .todo-add:has(.todo-plus),
+.todo-add:disabled {
   color: hsl(var(--muted-foreground));
 }
-.task-detail-subtask-row .ant-btn {
+.todo-list li + li {
+  border-top: 1px solid hsl(var(--border) / 0.3);
+}
+.todo-check {
+  color: hsl(var(--primary-foreground));
+}
+.todo-check input {
+  border: 1.5px solid hsl(var(--muted-foreground) / 0.75);
+}
+.todo-check input:checked,
+.todo-row:hover input:enabled {
+  border-color: hsl(var(--primary));
+}
+.todo-text.is-done {
   color: hsl(var(--muted-foreground));
-}
-.task-detail-subtask-row .ant-btn:hover {
-  color: hsl(var(--destructive));
-}
-.task-detail-subtask-composer {
-  margin-top: 6px;
-}
-.task-detail-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 12px;
-}
-.task-detail-field {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 6px;
-}
-.task-detail-field-label {
-  color: hsl(var(--muted-foreground));
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.6;
-}
-.task-detail-field .ant-select,
-.task-detail-field .ant-picker {
-  width: 100%;
-  min-width: 0;
-}
-.task-detail-field .ant-select-single,
-.task-detail-field .ant-picker,
-.task-detail-field > .ant-input-affix-wrapper {
-  height: 36px;
-}
-.task-detail-section > .task-detail-field + .task-detail-field {
-  margin-top: 14px;
-}
-.task-detail-flag.ant-btn[data-priority="高"] { color: hsl(var(--destructive)); }
-.task-detail-flag.ant-btn[data-priority="中"] { color: hsl(var(--warning)); }
-.task-detail-flag.ant-btn[data-priority="低"] { color: hsl(var(--primary)); }
-.task-detail-reminder {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.task-detail-reminder > .ant-btn { align-self: flex-start; }
-.task-detail-help {
-  margin: 6px 0 0;
-  color: hsl(var(--muted-foreground));
-  font-size: 12px;
-  line-height: 1.65;
-  overflow-wrap: anywhere;
-}
-.task-detail-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.task-detail-tags .ant-tag { margin: 0; }
-.task-detail-note-section .task-note-preview-pane {
-  max-height: 260px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-@container task-detail (max-width: 310px) {
-  .task-detail-form-grid { grid-template-columns: minmax(0, 1fr); }
-}
-.task-row .task-category-list { max-width: 28%; overflow: hidden; }
-.task-category-badge { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 900px) {
-  .task-main-header { flex-wrap: wrap; }
-  .task-main-actions { justify-content: flex-start; }
-  .task-row .task-category-list { display: none; }
-  .task-row .task-created-date { display: none; }
-}
-
-/* Keep task content separate from the on-demand property controls. */
-.task-detail-date-control.ant-btn {
-  flex: 1;
-  min-width: 0;
-  justify-content: flex-start;
-  padding-inline: 8px;
-  color: hsl(var(--muted-foreground));
-  font-size: 14px;
-}
-.task-detail-date-control.ant-btn.has-date { color: hsl(var(--primary)); }
-.task-detail-date-control.ant-btn > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.task-date-panel { width: min(304px, calc(100vw - 56px)); }
-.task-date-panel .ant-picker-calendar-header { padding-top: 4px; }
-.task-date-time-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-block: 12px;
-  border-top: 1px solid hsl(var(--border));
-}
-.task-date-time-row .ant-picker { flex: 1; min-width: 0; height: 36px; }
-.task-date-panel-actions { display: flex; justify-content: space-between; gap: 12px; }
-.task-detail-context-menu .ant-dropdown-menu { max-height: calc(100vh - 48px); overflow-y: auto; }
-.task-property-modal .task-detail-section { margin: 0; padding: 0; border: 0; }
-.task-property-modal .task-detail-section-title { display: none; }
-.task-home .task-detail-body .task-detail-note-section.is-document {
-  margin-top: 20px;
-  padding-top: 0;
-  border: 0;
-}
-.task-home .task-detail-body textarea.task-detail-notes.ant-input.is-document,
-.task-home .task-detail-body textarea.task-detail-notes.ant-input.is-document:focus {
-  margin: 0;
-  padding: 0;
-  border: 0 !important;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none !important;
-  font-size: 14px;
-  line-height: 1.85;
-  resize: none;
-}
-.task-detail-note-section.is-document .task-note-preview-pane {
-  max-height: none;
-  overflow: visible;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-size: 14px;
-  line-height: 1.85;
-}
-.task-detail-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  padding: 8px var(--page-padding);
-  border-bottom: 1px solid hsl(var(--border));
-  color: hsl(var(--muted-foreground));
-  font-size: 12px;
-}
-
-.task-home .task-detail-toolbar { align-items: center; }
-.task-home .task-detail-toolbar > .flex { flex: 1; min-width: 0; width: auto; }
-.task-detail-close.ant-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  color: hsl(var(--muted-foreground));
-}
-.task-home .task-detail-body input.task-detail-title-input.ant-input,
-.task-home .task-detail-body input.task-detail-title-input.ant-input:focus,
-.task-home .task-detail-body textarea.task-detail-notes.ant-input.is-document,
-.task-home .task-detail-body textarea.task-detail-notes.ant-input.is-document:focus {
-  border: 0 !important;
-  outline: none !important;
-  box-shadow: none !important;
-  background: transparent;
-  caret-color: hsl(var(--primary));
+  text-decoration: line-through;
 }

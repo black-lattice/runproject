@@ -4,6 +4,8 @@ import { isTauri } from "@tauri-apps/api/core";
 import App from "./App";
 import TrayPanel from "./components/TrayPanel";
 import AppTheme from "./components/AppTheme";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
 import "./App.css";
 import "./styles/layout.css";
 import "./styles/theme.css";

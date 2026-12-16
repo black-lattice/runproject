@@ -132,6 +132,8 @@ test('late event subscriptions are disposed when the user leaves before terminal
 
 test('ResizeObserver fits a visible terminal to its container, ignores hidden terminals, and cleans up', async () => {
   const effects = [], observers = [], frames = new Map(), calls = [];
+  const fontReady = deferred();
+  const fontFamily = '"JetBrains Mono Variable", monospace';
   let frameId = 0, fits = 0, focused = 0;
   const container = { clientWidth: 640, clientHeight: 220 };
   const terminal = { cols: 80, rows: 24, options: {}, focus: () => focused++ };
@@ -146,7 +148,14 @@ test('ResizeObserver fits a visible terminal to its container, ignores hidden te
     },
     requestAnimationFrame: callback => { const id = ++frameId; frames.set(id, callback); return id; },
     cancelAnimationFrame: id => frames.delete(id),
-    getComputedStyle: () => ({ backgroundColor: 'black', color: 'white' }),
+    getComputedStyle: () => ({
+      backgroundColor: 'black', color: 'white',
+      getPropertyValue: key => key === '--font-mono' ? fontFamily : '',
+    }),
+    document: { fonts: { load: font => {
+      assert.equal(font, `1em ${fontFamily}`);
+      return fontReady.promise;
+    } } },
     window: { addEventListener() {}, removeEventListener() {} },
   });
   const flush = () => { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(fn => fn()); };
@@ -162,6 +171,12 @@ test('ResizeObserver fits a visible terminal to its container, ignores hidden te
   container.clientHeight = 300;
   observers[0].callback(); flush();
   assert.equal(calls.length, 2);
+  assert.equal(terminal.options.fontFamily, undefined);
+  fontReady.resolve();
+  await tick(); flush();
+  assert.equal(terminal.options.fontFamily, fontFamily);
+  assert.equal(fits, 3);
+  assert.equal(calls.length, 3);
   cleanup.forEach(fn => fn?.());
   assert.equal(observers[0].disconnected, true);
 });

@@ -1,7 +1,7 @@
 {
   "name": "runproject",
   "private": true,
-  "version": "0.1.15",
+  "version": "0.1.16",
   "type": "module",
   "scripts": {
     "icons": "node scripts/generate-icons.mjs",
@@ -14,6 +14,8 @@
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
+    "@fontsource-variable/inter": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@radix-ui/react-label": "^2.1.8",
     "@radix-ui/react-scroll-area": "^1.2.10",
     "@radix-ui/react-select": "^2.2.6",

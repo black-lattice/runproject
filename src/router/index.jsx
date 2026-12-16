@@ -5,7 +5,7 @@ import { PAGE_CONFIGS } from '../config/routes';
 const ProjectPage = lazy(() => import('../pages/project/index'));
 const SettingsPage = lazy(() => import('../pages/settings/index'));
 const TerminalPage = lazy(() => import('../pages/terminal/index'));
-const WelcomePage = lazy(() => import('../pages/welcome/index'));
+const TodoPage = lazy(() => import('../pages/welcome/index'));
 
 function PageLoading() {
 	return (
@@ -25,7 +25,7 @@ export const AppRouter = () => {
 					path='/'
 					element={<Navigate to={PAGE_CONFIGS.projects.path} replace />}
 				/>
-				<Route path={PAGE_CONFIGS.welcome.path} element={<WelcomePage />} />
+				<Route path={PAGE_CONFIGS.welcome.path} element={<TodoPage />} />
 				<Route path={PAGE_CONFIGS.projects.path} element={<ProjectPage />} />
 				<Route path={PAGE_CONFIGS.settings.path} element={<SettingsPage />} />
 				<Route path={PAGE_CONFIGS.terminal.path} element={<TerminalPage />} />

@@ -40,31 +40,32 @@ const introductions = [
     "桌面应用运行时提供本地 MCP 服务。点击左下角 MCP 图标查看配置，可管理清单、任务、项目和脚本执行。",
   ],
 ];
-export const seedTasks = introductions.map(
-  ([title, section, detail], index) => ({
-    id: index + 1,
-    title,
-    section,
-    detail,
-    date: "",
-    time: "",
-    list: "👋欢迎",
-    priority: "无",
-    done: false,
-    status: "pending",
-    tags: ["欢迎"],
-    reminder: "",
-    repeat: "",
-    subtasks: [],
-  }),
-);
+const seedTasks = introductions.map(([title, section, detail], index) => ({
+  id: index + 1,
+  title,
+  section,
+  detail,
+  date: "",
+  time: "",
+  list: "👋欢迎",
+  priority: "无",
+  done: false,
+  status: "pending",
+  tags: ["欢迎"],
+  reminder: "",
+  repeat: "",
+  subtasks: [],
+}));
 
-export const defaultLists = [
-  ["👋欢迎", String(seedTasks.length)],
-  ["💼工作任务", "0"],
-  ["🏠个人备忘", "0"],
-  ["🦄心愿清单", "0"],
-  ["📦购物清单", "0"],
-  ["📖学习安排", "0"],
-  ["🏃锻炼计划", "0"],
-];
+// 旧版引导项教的是已移除的操作。仅在展示时跳过原样的示例，用户改过的记录照常保留。
+export function isLegacyIntroduction(task) {
+  if (typeof task.id !== "number") return false;
+  const sample = seedTasks[task.id - 1];
+  if (!sample || task.list !== sample.list || task.detail !== sample.detail)
+    return false;
+  return Object.entries(task).every(([key, value]) =>
+    key === "deleted"
+      ? !value
+      : JSON.stringify(value) === JSON.stringify(sample[key]),
+  );
+}

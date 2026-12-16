@@ -11,11 +11,9 @@ Browse workspaces, inspect project scripts, and choose a project environment. Th
 ![RunProject project management: workspaces, project details, and scripts](docs/screenshots/project-management.png)
 
 <details>
-<summary>View task management</summary>
+<summary>View the to-do list</summary>
 
-Organize tasks with lists, groups, and a detail panel. The screenshot shows the built-in onboarding tasks.
-
-![RunProject task management: lists, task groups, and details](docs/screenshots/task-management.png)
+![RunProject to-do list](docs/screenshots/task-management.png)
 
 </details>
 
@@ -28,7 +26,7 @@ Organize tasks with lists, groups, and a detail panel. The screenshot shows the 
 | Node.js environments | Use NVM / FNM integration to choose a Node.js version and package manager for each project |
 | Built-in terminal | Open a terminal panel within the project page, use multiple sessions, or switch to the dedicated terminal page |
 | Git and editors | View and switch Git branches, and open a project in an editor or file manager |
-| Task management | Plan work with lists, tags, subtasks, a calendar, a kanban board, and an importance/urgency matrix |
+| To-dos | Click the plus button to add an item and check it off when done |
 | MCP integration | Access local project, task, and script management from compatible MCP clients |
 | Appearance | Choose a light or dark theme |
 
@@ -62,9 +60,11 @@ On the project management page, press `⌘/Ctrl + K` to search projects and comm
 
 Workspaces import direct child folders, preserving folder names and non-Node projects. Selecting a directory with its own project manifest imports that project itself. To manage a project deeper in the directory tree, add its directory as a separate workspace. Node package names remain available as metadata.
 
-## Organize tasks
+## Add a to-do
 
-Open Tasks (任务) from the top navigation. Create lists for work or personal activities, and add dates, tags, notes, and subtasks. Use the calendar to plan time, the kanban board to track progress, and the matrix to distinguish important and urgent work.
+Open To-dos (待办) in the top bar. Click the plus button on the left to expand the input and shift the list to the right. Use Shift + Enter for a line break. Press Enter or click the return icon to add the item at the top of the list. The input closes automatically.
+
+Unfinished items stay at the top. Checking an item strikes it through and moves it above the other completed items. Uncheck it to return it to its original position.
 
 In-app reminders require the application to remain running. No system notifications are sent after the app has fully quit.
 

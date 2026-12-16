@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useAppStore } from "./useAppStore";
-import { seedTasks, defaultLists } from "./productivityDefaults";
 import { createSyncedData } from "../utils/syncedData";
 import { applyTaskRecurrence } from "../utils/taskRecurrence";
 import { appendTaskActivity } from "../utils/taskExtras";
@@ -26,10 +25,8 @@ const error = (message) =>
     variant: "destructive",
   });
 const productivityCache = stored("runproject-productivity", null);
-const savedTasks =
-  productivityCache?.tasks ?? stored("runproject-tasks", seedTasks);
-const savedLists =
-  productivityCache?.lists ?? stored("runproject-lists", defaultLists);
+const savedTasks = productivityCache?.tasks ?? stored("runproject-tasks", []);
+const savedLists = productivityCache?.lists ?? stored("runproject-lists", []);
 const productivityEmpty = { tasks: [], lists: [] };
 export const productivityData = createSyncedData({
   initial: {
@@ -47,8 +44,8 @@ export const productivityData = createSyncedData({
           section: task.section || "任务",
           date: task.date || "",
         }))
-      : seedTasks,
-    lists: Array.isArray(savedLists) ? savedLists : defaultLists,
+      : [],
+    lists: Array.isArray(savedLists) ? savedLists : [],
   },
   empty: productivityEmpty,
   read: native

@@ -44,6 +44,16 @@ export default function useTerminalViewport({ containerRef, terminalRef, fitAddo
     observer.observe(container);
     window.addEventListener('resize', scheduleFit);
     scheduleFit();
+
+    // xterm 会缓存字符宽度。先用系统等宽字体启动，字体就绪后再切换并重新计算行列数。
+    const fontFamily = getComputedStyle(container).getPropertyValue('--font-mono').trim();
+    document.fonts.load(`1em ${fontFamily}`, 'M').then(() => {
+      const terminal = terminalRef.current;
+      if (disposed || !terminal || terminal.options.fontFamily === fontFamily) return;
+      terminal.options.fontFamily = fontFamily;
+      scheduleFit();
+    }).catch(error => console.warn('终端字体加载失败，沿用系统等宽字体', error));
+
     return () => {
       disposed = true;
       cancelAnimationFrame(frame);

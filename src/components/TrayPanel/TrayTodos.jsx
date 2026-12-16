@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useTodoDay } from '@/hooks/useTodoDay';
 import { ListTodo, Trash2 } from 'lucide-react';
 import { startProductivitySync, useProductivityData } from '@/store/dataSync';
 import { isFinished } from '@/utils/taskModel';
@@ -9,26 +10,7 @@ import TrayTodoComposer from './TrayTodoComposer';
 export default function TrayTodos() {
   const { tasks, setTasks, syncStatus, syncError, refresh } = useProductivityData();
   useEffect(() => { startProductivitySync(); }, []);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    let timer;
-    const refreshDay = () => {
-      window.clearTimeout(timer);
-      const current = Date.now();
-      setNow(current);
-      const midnight = new Date(current);
-      midnight.setHours(24, 0, 0, 0);
-      timer = window.setTimeout(refreshDay, midnight.getTime() - current + 50);
-    };
-    refreshDay();
-    window.addEventListener('focus', refreshDay);
-    document.addEventListener('visibilitychange', refreshDay);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('focus', refreshDay);
-      document.removeEventListener('visibilitychange', refreshDay);
-    };
-  }, []);
+  const now = useTodoDay();
   const items = trayTodos(tasks, now);
   const remaining = items.filter(task => !isFinished(task)).length;
   return <div className="tray-todos">

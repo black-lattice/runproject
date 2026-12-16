@@ -25,7 +25,7 @@ export const PAGE_CONFIGS = {
   welcome: {
     id: "welcome",
     path: "/welcome",
-    title: "任务",
+    title: "待办",
     icon: CheckSquareOutlined,
     closable: false,
     fixed: true,
