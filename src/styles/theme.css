@@ -521,19 +521,19 @@ pre,
 .todo-list li + li {
   border-top: 1px solid hsl(var(--border) / 0.3);
 }
-.todo-delete {
+.todo-check {
+  color: hsl(var(--primary-foreground));
+}
+.todo-check input {
   background: transparent;
   border: 1.5px solid hsl(var(--muted-foreground) / 0.75);
 }
-.todo-delete.is-done {
+.todo-check input:checked {
   background: hsl(var(--primary));
-  border-color: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
 }
-.todo-delete:enabled:is(:hover, :focus-visible) {
-  background: hsl(var(--destructive));
-  border-color: hsl(var(--destructive));
-  color: hsl(var(--destructive-foreground));
+.todo-check input:checked,
+.todo-check:hover input:enabled {
+  border-color: hsl(var(--primary));
 }
 .todo-text textarea {
   background: transparent;

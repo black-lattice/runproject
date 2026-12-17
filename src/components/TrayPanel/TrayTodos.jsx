@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { useTodoDay } from '@/hooks/useTodoDay';
-import { ListTodo, Trash2 } from 'lucide-react';
+import { ListTodo } from 'lucide-react';
 import { startProductivitySync, useProductivityData } from '@/store/dataSync';
 import { isFinished } from '@/utils/taskModel';
-import { trayTodos, toggleTrayTodo, trashTodo } from '@/utils/trayTodos';
+import { trayTodos, toggleTrayTodo } from '@/utils/trayTodos';
 import './todos.css';
 import TrayTodoComposer from './TrayTodoComposer';
 
@@ -25,19 +25,12 @@ export default function TrayTodos() {
           const done = Boolean(isFinished(task));
           const firstCompleted = done && (index === 0 || !isFinished(items[index - 1]));
           return <li key={task.id} className={firstCompleted ? 'tray-todo-completed-start' : undefined}>
-            <div className={`tray-todo-row${done ? ' tray-todo-done' : ''}`}>
-              <label className="tray-todo-label">
-                <input type="checkbox" checked={done} disabled={syncStatus === 'error'}
-                  aria-label={`${done ? '标为未完成' : '完成'}：${task.title}`}
-                  onChange={() => setTasks(current => toggleTrayTodo(current, task.id))} />
-                <span title={task.title}>{task.title}</span>
-              </label>
-              <button type="button" className="tray-todo-delete" title="删除待办"
-                aria-label={`删除待办：${task.title}`} disabled={syncStatus === 'error'}
-                onClick={() => setTasks(current => trashTodo(current, task.id))}>
-                <Trash2 size={14} aria-hidden="true" />
-              </button>
-            </div>
+            <label className={`tray-todo-row${done ? ' tray-todo-done' : ''}`}>
+              <input type="checkbox" checked={done} disabled={syncStatus === 'error'}
+                aria-label={`${done ? '标为未完成' : '完成'}：${task.title}`}
+                onChange={() => setTasks(current => toggleTrayTodo(current, task.id))} />
+              <span title={task.title}>{task.title}</span>
+            </label>
           </li>;
         })}
       </ul>

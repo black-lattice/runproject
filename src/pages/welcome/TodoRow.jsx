@@ -1,19 +1,19 @@
 import { useRef, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { isFinished } from "@/utils/taskModel";
 import {
   createTodoEnterGuard,
   normalizeTodoTitle,
 } from "@/utils/trayTodoInput";
 
-export default function TodoRow({ item, disabled, onRename, onDelete }) {
+export default function TodoRow({ item, disabled, onRename, onToggle }) {
   const guard = useRef(createTodoEnterGuard());
   const cancel = useRef(false);
   // 仅在实际输入后保留本地草稿，其他时候直接显示同步过来的标题。
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState("");
   const value = draft ?? item.title;
-  const done = isFinished(item);
+  const done = Boolean(isFinished(item));
 
   function finishEditing() {
     if (cancel.current) {
@@ -47,22 +47,16 @@ export default function TodoRow({ item, disabled, onRename, onDelete }) {
 
   return (
     <li className="todo-row">
-      <button
-        type="button"
-        className={done ? "todo-delete is-done" : "todo-delete"}
-        title="删除待办"
-        aria-label={`删除待办：${item.title}`}
-        disabled={disabled}
-        onClick={onDelete}
-      >
-        {done && <Check size={12} strokeWidth={3} aria-hidden="true" />}
-        <X
-          className="todo-cross"
-          size={12}
-          strokeWidth={3}
-          aria-hidden="true"
+      <label className="todo-check">
+        <input
+          type="checkbox"
+          checked={done}
+          aria-label={`${done ? "标为未完成" : "完成"}：${item.title}`}
+          disabled={disabled}
+          onChange={onToggle}
         />
-      </button>
+        <Check size={12} strokeWidth={3} aria-hidden="true" />
+      </label>
       <div className="todo-text" data-value={value}>
         <textarea
           rows={1}

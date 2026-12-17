@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { useTodoDay } from "@/hooks/useTodoDay";
 import { PAGE_CONFIGS } from "@/config/routes";
 import { useProductivityData } from "@/store/dataSync";
-import { renameTodo, todoItems, trashTodo } from "@/utils/trayTodos";
+import { renameTodo, todoItems, toggleTrayTodo } from "@/utils/trayTodos";
 import TodoComposer from "./TodoComposer";
 import TodoRow from "./TodoRow";
 
@@ -51,8 +51,8 @@ export default function TodoPage() {
                 onRename={(title) =>
                   setTasks((current) => renameTodo(current, item.id, title))
                 }
-                onDelete={() =>
-                  setTasks((current) => trashTodo(current, item.id))
+                onToggle={() =>
+                  setTasks((current) => toggleTrayTodo(current, item.id))
                 }
               />
             ))}

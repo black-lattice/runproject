@@ -470,29 +470,36 @@ button:disabled,
     gap: 8px;
   }
 }
-.todo-delete {
+.todo-check {
   flex: none;
-  position: relative;
   display: grid;
   place-items: center;
+  margin: -3px -4px -4px;
+  padding: 4px;
+  cursor: pointer;
+}
+.todo-check input,
+.todo-check svg {
+  grid-area: 1 / 1;
+}
+.todo-check input {
+  appearance: none;
   width: 18px;
   height: 18px;
-  margin-top: 1px;
-  padding: 0;
+  margin: 0;
   border-radius: 50%;
+  cursor: inherit;
   transition: background 150ms ease-out, border-color 150ms ease-out;
 }
-.todo-delete::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
+.todo-check svg {
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 160ms ease-out, transform 160ms ease-out;
 }
-.todo-delete .todo-cross,
-.todo-delete:enabled:is(:hover, :focus-visible) svg:not(.todo-cross) {
-  display: none;
-}
-.todo-delete:enabled:is(:hover, :focus-visible) .todo-cross {
-  display: block;
+.todo-check input:checked + svg {
+  opacity: 1;
+  transform: scale(1);
 }
 .todo-text {
   flex: 1;

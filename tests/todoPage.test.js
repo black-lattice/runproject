@@ -9,7 +9,6 @@ import {
   renameTodo,
   todoItems,
   toggleTrayTodo,
-  trashTodo,
 } from "../src/utils/trayTodos.js";
 
 test("待办平铺各清单，保留历史完成项和多行原文，跳过已删除和已放弃项", () => {
@@ -150,7 +149,6 @@ function mount(name) {
       Plus: "svg",
       CornerDownLeft: "svg",
       Check: "svg",
-      X: "svg",
     },
     "@/utils/taskModel": { isFinished },
     "@/utils/trayTodoInput": todoInput,
@@ -288,10 +286,15 @@ function todoRow(item) {
       item,
       disabled,
       onRename: (title) => saved.push(title),
-      onDelete: () => saved.push("删除"),
+      onToggle: () => {
+        item = toggleTrayTodo([item], item.id, 100)[0];
+      },
     });
-    const [button, text] = row.props.children;
-    return { button: button.props, input: text.props.children[0].props };
+    const [label, text] = row.props.children;
+    return {
+      checkbox: label.props.children[0].props,
+      input: text.props.children[0].props,
+    };
   }
   return {
     saved,
@@ -336,12 +339,26 @@ test("取消或清空时恢复原文，超长保留草稿，同步失败时禁�
   assert.equal(row.render().input.value, "原文");
   assert.deepEqual(row.saved, []);
   assert.equal(row.render(true).input.disabled, true);
-  assert.equal(row.render(true).button.disabled, true);
-  row.render().button.onClick();
-  assert.deepEqual(row.saved, ["删除"]);
+  assert.equal(row.render(true).checkbox.disabled, true);
 });
 
-test("修改和移入回收站只影响指定待办，保留原有状态、完成时间和其它字段", () => {
+test("点击圆圈切换完成和删除线，编辑文字不改变完成状态", () => {
+  const row = todoRow({ id: 1, title: "原文" });
+  assert.equal(row.render().checkbox.type, "checkbox");
+  assert.equal(row.render().checkbox.checked, false);
+  row.render().checkbox.onChange();
+  assert.equal(row.render().checkbox.checked, true);
+  assert.equal(row.render().input.className, "is-done");
+  row.type("修改已完成项");
+  row.press("Enter");
+  assert.deepEqual(row.saved, ["修改已完成项"]);
+  assert.equal(row.render().checkbox.checked, true);
+  row.render().checkbox.onChange();
+  assert.equal(row.render().checkbox.checked, false);
+  assert.equal(row.render().input.className, undefined);
+});
+
+test("修改只影响指定待办，保留原有状态、完成时间和其它字段", () => {
   const item = {
     id: 1,
     title: "同名",
@@ -352,13 +369,7 @@ test("修改和移入回收站只影响指定待办，保留原有状态、完�
   const other = { id: 2, title: "同名", done: false };
   const renamed = renameTodo([item, other], 1, "新标题");
   assert.deepEqual(renamed[0], { ...item, title: "新标题" });
-  const removed = trashTodo(renamed, 1, 100);
-  assert.deepEqual(removed[0], {
-    ...renamed[0],
-    deleted: true,
-    deletedAt: 100,
-  });
-  assert.deepEqual(todoItems(removed), [other]);
-  assert.equal(renameTodo(removed, 1, "过期修改")[0], removed[0]);
-  assert.equal(removed[1], other);
+  assert.equal(renamed[1], other);
+  const deleted = { ...item, deleted: true };
+  assert.equal(renameTodo([deleted], 1, "过期修改")[0], deleted);
 });
