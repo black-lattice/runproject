@@ -42,6 +42,20 @@ export function todoItems(tasks, now = Date.now(), { tray = false } = {}) {
 export function trayTodos(tasks, now = Date.now()) {
   return todoItems(tasks, now, { tray: true });
 }
+
+function updateTodo(tasks, id, changes) {
+  return tasks.map(task => task.id === id && !task.deleted && task.status !== 'abandoned'
+    ? { ...task, ...changes } : task);
+}
+
+export function renameTodo(tasks, id, title) {
+  return updateTodo(tasks, id, { title });
+}
+
+export function trashTodo(tasks, id, now = Date.now()) {
+  return updateTodo(tasks, id, { deleted: true, deletedAt: now });
+}
+
 export function toggleTrayTodo(tasks, id, now = Date.now()) {
   const end = new Date(now);
   end.setHours(24, 0, 0, 0);

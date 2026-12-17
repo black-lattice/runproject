@@ -26,7 +26,7 @@ Browse workspaces, inspect project scripts, and choose a project environment. Th
 | Node.js environments | Use NVM / FNM integration to choose a Node.js version and package manager for each project |
 | Built-in terminal | Open a terminal panel within the project page, use multiple sessions, or switch to the dedicated terminal page |
 | Git and editors | View and switch Git branches, and open a project in an editor or file manager |
-| To-dos | Click the plus button to add an item and check it off when done |
+| To-dos | Click the plus button to add an item, the text to edit it, or the circle to delete it |
 | MCP integration | Access local project, task, and script management from compatible MCP clients |
 | Appearance | Choose a light or dark theme |
 
@@ -60,11 +60,13 @@ On the project management page, press `⌘/Ctrl + K` to search projects and comm
 
 Workspaces import direct child folders, preserving folder names and non-Node projects. Selecting a directory with its own project manifest imports that project itself. To manage a project deeper in the directory tree, add its directory as a separate workspace. Node package names remain available as metadata.
 
-## Add a to-do
+## Manage to-dos
 
 Open To-dos (待办) in the top bar. Click the plus button on the left to expand the input and shift the list to the right. Use Shift + Enter for a line break. Press Enter or click the return icon to add the item at the top of the list. The input closes automatically.
 
-Unfinished items stay at the top. Checking an item strikes it through and moves it above the other completed items. Uncheck it to return it to its original position.
+Click the text to edit it in place. Press Enter or click elsewhere to save, Shift + Enter to insert a line break, or Esc to cancel. Click the circle before the text to move the item to the trash.
+
+You can still mark items complete or reopen them in the tray. The main page shows unfinished items first, followed by completed items with a strikethrough, most recent first.
 
 In-app reminders require the application to remain running. No system notifications are sent after the app has fully quit.
 

@@ -454,7 +454,6 @@ button:disabled,
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  cursor: pointer;
 }
 @media (max-width: 600px) {
   .todo-page {
@@ -471,37 +470,58 @@ button:disabled,
     gap: 8px;
   }
 }
-.todo-check {
+.todo-delete {
   flex: none;
   position: relative;
-  margin-top: 1px;
-}
-.todo-check input {
-  appearance: none;
-  display: block;
+  display: grid;
+  place-items: center;
   width: 18px;
   height: 18px;
-  margin: 0;
+  margin-top: 1px;
+  padding: 0;
   border-radius: 50%;
-  cursor: inherit;
   transition: background 150ms ease-out, border-color 150ms ease-out;
 }
-.todo-check svg {
+.todo-delete::after {
+  content: "";
   position: absolute;
-  inset: 3px;
-  pointer-events: none;
-  opacity: 0;
-  transform: scale(0.7);
-  transition: opacity 160ms ease-out, transform 160ms ease-out;
+  inset: -4px;
 }
-.todo-check input:checked + svg {
-  opacity: 1;
-  transform: scale(1);
+.todo-delete .todo-cross,
+.todo-delete:enabled:is(:hover, :focus-visible) svg:not(.todo-cross) {
+  display: none;
+}
+.todo-delete:enabled:is(:hover, :focus-visible) .todo-cross {
+  display: block;
 }
 .todo-text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+/* 用同一格里的隐藏文本撑高，换行和窗口缩放时无需逐条测量。 */
+.todo-text::after {
+  content: attr(data-value) " ";
+  visibility: hidden;
+}
+.todo-text::after,
+.todo-text textarea {
+  grid-area: 1 / 1;
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.todo-text textarea {
+  appearance: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  resize: none;
+  overflow: hidden;
+  font: inherit;
   transition: color 150ms ease-out;
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {

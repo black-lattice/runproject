@@ -15,12 +15,17 @@ export function createTodoEnterGuard() {
   };
 }
 
-export function createTrayTodo(value, now = Date.now()) {
+export function normalizeTodoTitle(value) {
   const title = value.trim();
-  if (!title) return null;
   if (new TextEncoder().encode(title).length > 1000) {
     throw new Error('标题过长，请控制在 1000 字节以内');
   }
+  return title;
+}
+
+export function createTrayTodo(value, now = Date.now()) {
+  const title = normalizeTodoTitle(value);
+  if (!title) return null;
   return {
     id: crypto.randomUUID(), createdAt: now, title,
     date: '', time: '', list: '收件箱', priority: '中',

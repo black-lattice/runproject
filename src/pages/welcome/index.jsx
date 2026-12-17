@@ -1,11 +1,10 @@
 import { useRef } from "react";
-import { Check } from "lucide-react";
 import { useTodoDay } from "@/hooks/useTodoDay";
 import { PAGE_CONFIGS } from "@/config/routes";
 import { useProductivityData } from "@/store/dataSync";
-import { todoItems, toggleTrayTodo } from "@/utils/trayTodos";
-import { isFinished } from "@/utils/taskModel";
+import { renameTodo, todoItems, trashTodo } from "@/utils/trayTodos";
 import TodoComposer from "./TodoComposer";
+import TodoRow from "./TodoRow";
 
 export default function TodoPage() {
   const list = useRef(null);
@@ -44,31 +43,19 @@ export default function TodoPage() {
         )}
         {items.length > 0 && (
           <ul aria-label="待办列表">
-            {items.map((item) => {
-              const done = Boolean(isFinished(item));
-              return (
-                <li key={item.id}>
-                  <label className="todo-row">
-                    <span className="todo-check">
-                      <input
-                        type="checkbox"
-                        checked={done}
-                        disabled={failed}
-                        onChange={() =>
-                          setTasks((current) =>
-                            toggleTrayTodo(current, item.id),
-                          )
-                        }
-                      />
-                      <Check size={12} strokeWidth={3} aria-hidden="true" />
-                    </span>
-                    <span className={done ? "todo-text is-done" : "todo-text"}>
-                      {item.title}
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
+            {items.map((item) => (
+              <TodoRow
+                key={item.id}
+                item={item}
+                disabled={failed}
+                onRename={(title) =>
+                  setTasks((current) => renameTodo(current, item.id, title))
+                }
+                onDelete={() =>
+                  setTasks((current) => trashTodo(current, item.id))
+                }
+              />
+            ))}
           </ul>
         )}
       </section>

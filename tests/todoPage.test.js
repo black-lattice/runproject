@@ -4,7 +4,13 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import vm from "node:vm";
 import * as todoInput from "../src/utils/trayTodoInput.js";
-import { todoItems, toggleTrayTodo } from "../src/utils/trayTodos.js";
+import { isFinished } from "../src/utils/taskModel.js";
+import {
+  renameTodo,
+  todoItems,
+  toggleTrayTodo,
+  trashTodo,
+} from "../src/utils/trayTodos.js";
 
 test("待办平铺各清单，保留历史完成项和多行原文，跳过已删除和已放弃项", () => {
   const tasks = [
@@ -111,17 +117,15 @@ const require = createRequire(import.meta.url);
 const { transformSync } = createRequire(require.resolve("vite/package.json"))(
   "esbuild",
 );
-const code = transformSync(
-  readFileSync(
-    new URL("../src/pages/welcome/TodoComposer.jsx", import.meta.url),
-    "utf8",
-  ),
-  { loader: "jsx", jsx: "automatic", format: "cjs" },
-).code;
-
-function composer() {
-  const hooks = [],
-    added = [];
+function mount(name) {
+  const code = transformSync(
+    readFileSync(
+      new URL(`../src/pages/welcome/${name}.jsx`, import.meta.url),
+      "utf8",
+    ),
+    { loader: "jsx", jsx: "automatic", format: "cjs" },
+  ).code;
+  const hooks = [];
   let index;
   const jsx = (type, props) => ({ type, props });
   const modules = {
@@ -142,7 +146,13 @@ function composer() {
       },
     },
     antd: { Input: { TextArea: "textarea" } },
-    "lucide-react": { Plus: "svg", CornerDownLeft: "svg" },
+    "lucide-react": {
+      Plus: "svg",
+      CornerDownLeft: "svg",
+      Check: "svg",
+      X: "svg",
+    },
+    "@/utils/taskModel": { isFinished },
     "@/utils/trayTodoInput": todoInput,
   };
   const module = { exports: {} };
@@ -151,9 +161,17 @@ function composer() {
     exports: module.exports,
     require: (name) => modules[name],
   });
-  function render(disabled = false) {
+  return (props) => {
     index = 0;
-    const result = module.exports.default({
+    return module.exports.default(props);
+  };
+}
+
+function composer() {
+  const component = mount("TodoComposer");
+  const added = [];
+  function render(disabled = false) {
+    const result = component({
       disabled,
       onAdd: (item) => added.push(item),
     });
@@ -260,4 +278,87 @@ test("校验错误保留草稿，修正后可以保存", () => {
   page.enter();
   assert.equal(page.added.length, 1);
   assert.equal(page.render().input, undefined);
+});
+
+function todoRow(item) {
+  const component = mount("TodoRow");
+  const saved = [];
+  function render(disabled = false) {
+    const row = component({
+      item,
+      disabled,
+      onRename: (title) => saved.push(title),
+      onDelete: () => saved.push("删除"),
+    });
+    const [button, text] = row.props.children;
+    return { button: button.props, input: text.props.children[0].props };
+  }
+  return {
+    saved,
+    render,
+    type: (value) => render().input.onChange({ target: { value } }),
+    press(key, extra = {}) {
+      const { input } = render();
+      input.onKeyDown({
+        key,
+        nativeEvent: {},
+        currentTarget: { blur: input.onBlur },
+        preventDefault() {},
+        ...extra,
+      });
+    },
+  };
+}
+
+test("原地修改支持回车和失焦保存，选词和换行不会提前提交", () => {
+  const row = todoRow({ title: "原文" });
+  row.type("  新内容\n第二行  ");
+  row.press("Enter", { nativeEvent: { isComposing: true } });
+  row.press("Enter", { nativeEvent: { keyCode: 229 } });
+  row.press("Enter", { shiftKey: true });
+  assert.deepEqual(row.saved, []);
+  row.press("Enter");
+  row.type("失焦保存");
+  row.render().input.onBlur();
+  assert.deepEqual(row.saved, ["新内容\n第二行", "失焦保存"]);
+});
+
+test("取消或清空时恢复原文，超长保留草稿，同步失败时禁用操作", () => {
+  const row = todoRow({ title: "原文" });
+  row.type("   ");
+  row.render().input.onBlur();
+  assert.equal(row.render().input.value, "原文");
+  row.type("长".repeat(334));
+  row.press("Enter");
+  assert.equal(row.render().input["aria-invalid"], true);
+  assert.equal(row.render().input.value.length, 334);
+  row.press("Escape");
+  assert.equal(row.render().input.value, "原文");
+  assert.deepEqual(row.saved, []);
+  assert.equal(row.render(true).input.disabled, true);
+  assert.equal(row.render(true).button.disabled, true);
+  row.render().button.onClick();
+  assert.deepEqual(row.saved, ["删除"]);
+});
+
+test("修改和移入回收站只影响指定待办，保留原有状态、完成时间和其它字段", () => {
+  const item = {
+    id: 1,
+    title: "同名",
+    done: true,
+    completedAt: 50,
+    detail: "保留备注",
+  };
+  const other = { id: 2, title: "同名", done: false };
+  const renamed = renameTodo([item, other], 1, "新标题");
+  assert.deepEqual(renamed[0], { ...item, title: "新标题" });
+  const removed = trashTodo(renamed, 1, 100);
+  assert.deepEqual(removed[0], {
+    ...renamed[0],
+    deleted: true,
+    deletedAt: 100,
+  });
+  assert.deepEqual(todoItems(removed), [other]);
+  assert.equal(renameTodo(removed, 1, "过期修改")[0], removed[0]);
+  assert.equal(removed[1], other);
 });

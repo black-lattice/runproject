@@ -3,7 +3,7 @@ import { useTodoDay } from '@/hooks/useTodoDay';
 import { ListTodo, Trash2 } from 'lucide-react';
 import { startProductivitySync, useProductivityData } from '@/store/dataSync';
 import { isFinished } from '@/utils/taskModel';
-import { trayTodos, toggleTrayTodo } from '@/utils/trayTodos';
+import { trayTodos, toggleTrayTodo, trashTodo } from '@/utils/trayTodos';
 import './todos.css';
 import TrayTodoComposer from './TrayTodoComposer';
 
@@ -34,8 +34,7 @@ export default function TrayTodos() {
               </label>
               <button type="button" className="tray-todo-delete" title="删除待办"
                 aria-label={`删除待办：${task.title}`} disabled={syncStatus === 'error'}
-                onClick={() => setTasks(current => current.map(item => item.id === task.id
-                  ? { ...item, deleted: true, deletedAt: Date.now() } : item))}>
+                onClick={() => setTasks(current => trashTodo(current, task.id))}>
                 <Trash2 size={14} aria-hidden="true" />
               </button>
             </div>

@@ -514,10 +514,6 @@ pre,
   background: transparent;
   color: hsl(var(--primary));
 }
-.todo-check input:checked {
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-}
 .todo-composer.is-open .todo-add:has(.todo-plus),
 .todo-add:disabled {
   color: hsl(var(--muted-foreground));
@@ -525,17 +521,26 @@ pre,
 .todo-list li + li {
   border-top: 1px solid hsl(var(--border) / 0.3);
 }
-.todo-check {
-  color: hsl(var(--primary-foreground));
-}
-.todo-check input {
+.todo-delete {
+  background: transparent;
   border: 1.5px solid hsl(var(--muted-foreground) / 0.75);
 }
-.todo-check input:checked,
-.todo-row:hover input:enabled {
+.todo-delete.is-done {
+  background: hsl(var(--primary));
   border-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
 }
-.todo-text.is-done {
+.todo-delete:enabled:is(:hover, :focus-visible) {
+  background: hsl(var(--destructive));
+  border-color: hsl(var(--destructive));
+  color: hsl(var(--destructive-foreground));
+}
+.todo-text textarea {
+  background: transparent;
+  color: inherit;
+  caret-color: hsl(var(--primary));
+}
+.todo-text textarea.is-done:not(:focus) {
   color: hsl(var(--muted-foreground));
   text-decoration: line-through;
 }
