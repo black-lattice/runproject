@@ -9,6 +9,28 @@ import { useAppStore } from './store/useAppStore';
 import ReminderBridge from './components/ReminderBridge';
 import { startDataSync } from './store/dataSync';
 import { startScriptRunSync } from './store/useScriptRunStore';
+import { startTerminalCleanup } from './store/terminalCleanup';
+import { SidebarContext, useSidebarState } from './hooks/useSidebar';
+
+function AppShell() {
+	const sidebar = useSidebarState();
+	return (
+		<SidebarContext.Provider value={sidebar}>
+			<div className={`app-shell${sidebar.open ? '' : ' sidebar-hidden'}`}>
+				<TitleBar>
+					<TabBar />
+				</TitleBar>
+				<div className="relative flex-1 overflow-hidden">
+					{sidebar.compact && sidebar.open && (
+						<button className="sidebar-backdrop" aria-label="收起侧栏" onClick={sidebar.closeDrawer} />
+					)}
+					<AppRouter />
+				</div>
+				<Toaster />
+			</div>
+		</SidebarContext.Provider>
+	);
+}
 
 function App() {
 	useEffect(() => {
@@ -19,6 +41,7 @@ function App() {
 		if (isTauri()) {
 			startScriptRunSync();
 			useAppStore.getState().initCommandStatusSync();
+			return startTerminalCleanup();
 		}
 	}, []);
 
@@ -39,21 +62,8 @@ function App() {
 
 	return (
 		<Router>
-            <ReminderBridge />
-			<div className='app-shell h-screen flex flex-col overflow-hidden text-foreground'>
-				{/* 自定义标题栏（包含 TabBar） */}
-				<TitleBar>
-					<TabBar />
-				</TitleBar>
-
-				{/* 主内容区域 */}
-				<div className='flex-1 overflow-hidden relative'>
-					<AppRouter />
-				</div>
-
-				{/* Toast提示 */}
-				<Toaster />
-			</div>
+			<ReminderBridge />
+			<AppShell />
 		</Router>
 	);
 }

@@ -92,3 +92,24 @@ test('running commands and stale snapshots disable launching', () => {
   env.store.error = '状态同步失败';
   assert.equal(launch(env).props.disabled, true);
 });
+
+test('a running shortcut has a separate stop action and blocks concurrent or stale operations', async () => {
+  const env = fixture(() => { throw new Error('must not launch'); });
+  const run = { id: 'script-1', project, command: project.commands[0], status: 'running' };
+  const calls = [];
+  env.store.runs = [run];
+  env.store.perform = async (target, action) => { calls.push([target, action]); };
+  const stop = () => nodes(env.render()).find(node => node.props?.['aria-label'] === '停止 RunProject dev');
+  assert.equal(launch(env).props.disabled, true);
+  assert.equal(stop().props.disabled, false);
+  await stop().props.onClick();
+  assert.deepEqual(calls, [[run, 'stop']]);
+  env.store.pending = { [run.id]: 'stop' };
+  assert.equal(stop().props.disabled, true);
+  env.store.pending = {};
+  env.store.error = '状态同步失败';
+  assert.equal(stop().props.disabled, true);
+  env.store.error = null;
+  run.restartPending = true;
+  assert.equal(stop().props.disabled, true);
+});

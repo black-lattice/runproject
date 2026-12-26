@@ -21,12 +21,12 @@ export function TerminalSettings() {
             <Label htmlFor="terminal-type" className="text-sm font-medium">
               终端类型
             </Label>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               选择命令执行使用的终端类型
             </p>
           </div>
           <Select value={terminalType} onValueChange={setTerminalType}>
-            <SelectTrigger id="terminal-type" className="w-44">
+            <SelectTrigger id="terminal-type" className="w-40 bg-background">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -42,7 +42,7 @@ export function TerminalSettings() {
               <Label htmlFor="kitten-remote" className="text-sm font-medium">
                 使用 Kitty 远程控制
               </Label>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 启用后使用 kitten @ 命令控制 Kitty
               </p>
             </div>
@@ -51,6 +51,16 @@ export function TerminalSettings() {
               checked={useKittenRemote}
               onCheckedChange={setUseKittenRemote}
             />
+          </div>
+        )}
+        {terminalType === "builtin" && (
+          <div className="settings-row">
+            <div>
+              <h3 className="font-medium">自动关闭已结束的标签页</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                脚本完成或停止后保留约 15 秒，失败后保留约 1 分钟。本次运行期间，可在项目页的「最近结束」中重新查看日志。
+              </p>
+            </div>
           </div>
         )}
       </div>

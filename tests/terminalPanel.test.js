@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
+import { isActiveRun, runStatusLabel } from '../src/utils/scriptRuns.js';
 
 const require = createRequire(import.meta.url);
 const { transformSync } = createRequire(require.resolve('vite/package.json'))('esbuild');
 const tick = () => new Promise(resolve => setImmediate(resolve));
+const all = tree => Array.isArray(tree) ? tree.flatMap(all) : tree && typeof tree === 'object' ? [tree, ...all(tree.props?.children)] : [];
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 
 function fixture(saved = null) {
@@ -26,28 +28,61 @@ function fixture(saved = null) {
 }
 
 function controller(env, invoke, options = {}, dialog = async () => null) {
-  const notices = [], effects = [], events = {};
+  const notices = [];
   const api = env.load('src/hooks/useTerminalSessions.js', {
     react: {
       useSyncExternalStore: (_, read) => read(), useRef: value => ({ current: value }),
       useState: initial => { let value = initial; return [value, next => { value = typeof next === 'function' ? next(value) : next; }]; },
-      useEffect: effect => effects.push(effect),
     },
     '@tauri-apps/api/core': { invoke, isTauri: () => true },
-    '@tauri-apps/api/event': { listen: async (name, handler) => { events[name] = handler; return () => delete events[name]; } },
     '@tauri-apps/api/path': { homeDir: async () => '/home/user' },
     '@tauri-apps/plugin-dialog': { open: dialog },
     '@/hooks/use-toast': { useToast: () => ({ toast: notice => notices.push(notice) }) },
     '@/utils/terminalPageState': env.sessions,
   }).default(options);
-  const cleanup = effects.map(effect => effect());
-  return { api, notices, events, cleanup: () => cleanup.forEach(fn => fn?.()) };
+  return { api, notices };
+}
+
+function monitor(env, ping = async () => true, delayListen) {
+  let timer, now = 100_000;
+  const events = {}, scriptState = { runs: [], loading: false, error: null, pending: {} };
+  const document = { hidden: false };
+  Object.assign(env.window, {
+    setInterval: callback => { timer = callback; return 1; },
+    clearInterval: () => { timer = null; },
+    addEventListener: (name, fn) => { events[name] = fn; },
+    removeEventListener: name => { delete events[name]; },
+  });
+  const { retainVisibleLog, startTerminalCleanup } = env.load('src/store/terminalCleanup.js', {
+    '@tauri-apps/api/core': { invoke: async (command, args) => {
+      assert.equal(command, 'ping_terminal_session');
+      return ping(args.sessionId);
+    } },
+    '@tauri-apps/api/event': { listen: async (name, fn) => {
+      if (delayListen) await delayListen;
+      events[name] = fn;
+      return () => { delete events[name]; };
+    } },
+    '@/utils/scriptRuns': { isActiveRun },
+    '@/utils/terminalPageState': env.sessions,
+    './useScriptRunStore': { useScriptRunStore: { getState: () => scriptState } },
+    './useTerminalPanelStore': env.panel,
+  }, { document, Date: { now: () => now } });
+  const stop = startTerminalCleanup();
+  return {
+    events, scriptState, document, stop, retainVisibleLog,
+    async advance(ms) { now += ms; timer?.(); await tick(); },
+    ids: () => Array.from(env.sessions.readTerminalPageState().terminals, t => t.id),
+  };
 }
 
 test('page and dock share one snapshot; repeats merge by ID and closing selects a remaining session', () => {
-  const env = fixture({ terminals: [{ id: 'a', cwd: '/中文 项目' }, { id: 'a', cwd: '/duplicate' }, null], activeTerminalId: 'missing' });
+  const env = fixture({ terminals: [
+    { id: 1, cwd: '/invalid' }, { id: 'a', cwd: [] }, { id: 'a', cwd: '/中文 项目' }, { id: 'a', cwd: '/duplicate' }, null,
+  ], activeTerminalId: 'missing' });
   const { sessions } = env;
   assert.equal(sessions.readTerminalPageState().terminals.length, 1);
+  assert.equal(sessions.readTerminalPageState().terminals[0].cwd, '/中文 项目');
   assert.equal(sessions.readTerminalPageState().activeTerminalId, 'a');
   assert.equal(sessions.readTerminalPageState(), sessions.readTerminalPageState());
   let updates = 0;
@@ -127,10 +162,23 @@ test('failed or unconfirmed close retains the tab; a retry only removes it after
   assert.equal(env.sessions.readTerminalPageState().terminals.length, 0);
 });
 
-test('duplicate close clicks share a single native request and native shell exit removes the shared tab', async () => {
+test('finishing a manual close cannot dismiss the same log reopened from history', async () => {
+  const env = fixture(), stop = deferred();
+  const tab = { id: 'script-1', cwd: '/project' };
+  env.panel.openProjectTerminal(tab);
+  const { api } = controller(env, command => command === 'close_terminal_session' ? stop.promise : false);
+  const closing = api.closeTerminal(tab.id);
+  env.panel.openProjectTerminal({ ...tab, viewLog: true });
+  stop.resolve();
+  await closing;
+  assert.equal(env.sessions.readTerminalPageState().terminals[0].viewLog, true);
+});
+
+test('duplicate close clicks share one request while the app-level listener handles shell exit', async () => {
   const env = fixture(), stop = deferred(); let calls = 0;
   env.sessions.upsertTerminalPageSession({ id: 'terminal-1', cwd: '/project' });
-  const { api, events, cleanup } = controller(env, async command => {
+  const watcher = monitor(env);
+  const { api } = controller(env, async command => {
     if (command === 'close_terminal_session') { calls++; return stop.promise; }
     return false;
   });
@@ -138,10 +186,163 @@ test('duplicate close clicks share a single native request and native shell exit
   const first = api.closeTerminal('terminal-1');
   await api.closeTerminal('terminal-1');
   assert.equal(calls, 1);
-  events['terminal-closed']({ payload: { sessionId: 'terminal-1' } });
+  watcher.events['terminal-closed']({ payload: { sessionId: 'terminal-1' } });
   assert.equal(env.sessions.readTerminalPageState().terminals.length, 0);
   stop.resolve(); await first;
-  cleanup();
+  watcher.stop();
+});
+
+test('hidden and unmounted views drop expired shells but retain quiet live shells and IPC errors', async t => {
+  const env = fixture();
+  for (const id of ['quiet', 'lost', 'unknown']) {
+    env.panel.openProjectTerminal({ id, cwd: '/project' });
+  }
+  env.panel.useTerminalPanelStore.getState().hide();
+  const watcher = monitor(env, async id => {
+    if (id === 'unknown') throw new Error('IPC offline');
+    return id === 'quiet';
+  });
+  t.after(watcher.stop);
+  watcher.document.hidden = true;
+  await tick();
+  assert.deepEqual(watcher.ids(), ['quiet', 'unknown']);
+  await watcher.advance(24 * 3600_000);
+  assert.deepEqual(watcher.ids(), ['quiet', 'unknown']);
+  watcher.events['terminal-closed']({ payload: { sessionId: 'quiet' } });
+  assert.deepEqual(watcher.ids(), ['unknown']);
+});
+
+test('only ended script tabs age out; errors, restarts and unsynced state are protected', async t => {
+  const env = fixture();
+  const watcher = monitor(env);
+  t.after(watcher.stop);
+  const { scriptState } = watcher;
+  for (const status of ['succeeded', 'stopped', 'failed', 'running', 'stopping', 'unknown']) {
+    const id = 'script-' + status;
+    env.panel.openProjectTerminal({ id, cwd: '/project' });
+    scriptState.runs.push({ id, status, endedAt: 100_000 });
+  }
+  const stopped = scriptState.runs[1];
+  stopped.restartPending = true;
+  watcher.events['terminal-closed']({ payload: { sessionId: 'script-succeeded' } });
+  await watcher.advance(14_999);
+  assert.equal(watcher.ids().length, 6);
+  await watcher.advance(1);
+  assert.deepEqual(watcher.ids(), ['script-stopped', 'script-failed', 'script-running', 'script-stopping', 'script-unknown']);
+  stopped.restartPending = false;
+  scriptState.pending[stopped.id] = 'restart';
+  await watcher.advance(44_999);
+  assert.equal(watcher.ids().length, 5);
+  scriptState.pending = {};
+  scriptState.error = '断开连接';
+  await watcher.advance(1000);
+  assert.equal(watcher.ids().length, 5);
+  scriptState.error = null;
+  scriptState.loading = true;
+  await watcher.advance(1000);
+  assert.equal(watcher.ids().length, 5);
+  scriptState.loading = false;
+  await watcher.advance(1);
+  assert.deepEqual(watcher.ids(), ['script-running', 'script-stopping', 'script-unknown']);
+});
+
+test('history can be reopened and retained while being read; cleanup never removes run logs', async t => {
+  const env = fixture();
+  const watcher = monitor(env);
+  t.after(watcher.stop);
+  const run = { id: 'script-archive', status: 'failed', endedAt: 100_000 };
+  watcher.scriptState.runs.push(run);
+  const terminal = { id: run.id, cwd: '/project' };
+  env.panel.openProjectTerminal(terminal);
+  await watcher.advance(60_000);
+  assert.deepEqual(watcher.ids(), []);
+  assert.equal(env.panel.useTerminalPanelStore.getState().visible, false);
+  assert.deepEqual(watcher.scriptState.runs, [run]);
+  env.panel.openProjectTerminal({ ...terminal, viewLog: true });
+  const [log] = env.sessions.readTerminalPageState().terminals;
+  const release = watcher.retainVisibleLog(log);
+  await watcher.advance(5_000);
+  await watcher.advance(120_000);
+  assert.deepEqual(watcher.ids(), [run.id]);
+  release();
+  await watcher.advance(5_000);
+  assert.deepEqual(watcher.ids(), []);
+});
+
+test('missing run IDs require a native negative response; late results cannot evict a new tab or restart', async t => {
+  const env = fixture(), ping = deferred();
+  const requests = [];
+  const watcher = monitor(env, async id => {
+    requests.push(id);
+    return ping.promise;
+  });
+  t.after(watcher.stop);
+  const current = { id: 'script-reopened', cwd: '/project' };
+  for (const id of ['script-expired', current.id, 'script-restarting']) {
+    env.sessions.upsertTerminalPageSession({ id, cwd: '/project' });
+  }
+  await watcher.advance(5_000);
+  assert.deepEqual(requests, []);
+  await watcher.advance(5_000);
+  await watcher.advance(5_000);
+  assert.equal(requests.length, 3);
+  env.sessions.upsertTerminalPageSession({ ...current, viewLog: true });
+  watcher.scriptState.runs.push({ id: 'script-restarting', status: 'running' });
+  ping.resolve(false);
+  await tick();
+  assert.deepEqual(watcher.ids(), [current.id, 'script-restarting']);
+});
+
+test('disposing the app monitor cancels a pending ping and a late native subscription', async () => {
+  const env = fixture(), ping = deferred(), subscription = deferred();
+  env.sessions.upsertTerminalPageSession({ id: 'terminal-quiet', cwd: '/project' });
+  const watcher = monitor(env, () => ping.promise, subscription.promise);
+  watcher.stop();
+  ping.resolve(false);
+  subscription.resolve();
+  await tick();
+  assert.deepEqual(watcher.ids(), ['terminal-quiet']);
+  assert.deepEqual(watcher.events, {});
+});
+
+test('switching from the dock to the page retains a viewed log, hiding the dock releases it', async t => {
+  const env = fixture(), watcher = monitor(env);
+  t.after(watcher.stop);
+  const run = { id: 'script-build', status: 'succeeded', endedAt: 1 };
+  watcher.scriptState.runs = [run];
+  env.panel.openProjectTerminal({ id: 'terminal-1', cwd: '/project', title: 'Shell' });
+  env.panel.openProjectTerminal({ id: run.id, cwd: '/project', title: 'build', viewLog: true });
+  const effects = [];
+  const Workspace = env.load('src/components/Terminal/TerminalWorkspace.jsx', {
+    react: { useRef: value => ({ current: value }), useEffect: effect => effects.push(effect) },
+    '@/components/ui/button': { Button: 'button' },
+    '@/store/terminalCleanup': { retainVisibleLog: watcher.retainVisibleLog },
+    '@/store/useScriptRunStore': { useScriptRunStore: () => watcher.scriptState },
+    '@/utils/scriptRuns': { isActiveRun, runStatusLabel },
+    '@/hooks/useTerminalSessions': { __esModule: true, default: () => ({ ...env.sessions.readTerminalPageState(), closing: {} }) },
+    './XtermTerminal': { __esModule: true, default: 'XtermTerminal' },
+    './terminal.css': {},
+  }).default;
+  const render = options => {
+    const views = all(Workspace(options)).filter(node => node.type === 'XtermTerminal');
+    assert.deepEqual(views.map(view => view.props.active), [false, options.visible !== false]);
+    assert.ok(views.every(view => view.props.compact === !!options.onHide));
+    const cleanup = effects.splice(0).map(effect => effect());
+    return () => cleanup.forEach(fn => fn?.());
+  };
+  const dock = render({ onHide() {} });
+  await watcher.advance(5000);
+  await watcher.advance(20000);
+  assert.deepEqual(watcher.ids(), ['terminal-1', run.id]);
+  dock();
+  const page = render({});
+  await watcher.advance(20000);
+  assert.deepEqual(watcher.ids(), ['terminal-1', run.id]);
+  page();
+  const hidden = render({ onHide() {}, visible: false });
+  await watcher.advance(5000);
+  assert.deepEqual(watcher.ids(), ['terminal-1']);
+  hidden();
 });
 
 test('dock drag and keyboard resizing respect bounds; hidden panel keeps its terminal workspace mounted', () => {
@@ -161,7 +362,6 @@ test('dock drag and keyboard resizing respect bounds; hidden panel keeps its ter
     '@/store/useTerminalPanelStore': { ...env.panel, useTerminalPanelStore: () => env.panel.useTerminalPanelStore.getState() },
     './TerminalWorkspace': { __esModule: true, default: 'TerminalWorkspace' },
   }).default;
-  const all = tree => Array.isArray(tree) ? tree.flatMap(all) : tree && typeof tree === 'object' ? [tree, ...all(tree.props?.children)] : [];
   const nodes = all(Dock({ project: { path: '/project', name: '项目' } }));
   const separator = nodes.find(node => node.props.role === 'separator');
   const target = { focus() {}, setPointerCapture() {}, hasPointerCapture: () => true, releasePointerCapture() {} };

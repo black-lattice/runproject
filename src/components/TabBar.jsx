@@ -1,42 +1,17 @@
-import { Menu } from "antd";
-import { useLocation, useNavigate } from "react-router-dom";
-import { PAGE_CONFIGS } from "../config/routes";
+import { NavLink } from 'react-router-dom';
+import { PAGE_CONFIGS } from '../config/routes';
 
-const menuItems = Object.values(PAGE_CONFIGS)
-  .filter((config) => config.id !== "settings")
-  .map((config) => {
-    const Icon = config.icon;
-    return {
-      key: config.id,
-      icon: Icon ? <Icon className="app-tab-icon" /> : null,
-      label: config.title,
-      title: config.title,
-      "aria-label": config.title,
-    };
-  });
+const mainPages = Object.values(PAGE_CONFIGS).filter((page) => page.id !== 'settings');
 
-function TabBar() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const activeTab =
-    Object.values(PAGE_CONFIGS).find(
-      (config) => config.path === location.pathname,
-    )?.id || "projects";
-
+export default function TabBar() {
   return (
-    <div className="app-tabbar">
-      <Menu
-        className="app-fixed-menu"
-        mode="horizontal"
-        selectedKeys={[activeTab]}
-        items={menuItems}
-        onClick={({ key }) => {
-          const config = PAGE_CONFIGS[key];
-          if (config) navigate(config.path);
-        }}
-      />
-    </div>
+    <nav className="app-tabbar app-segments" aria-label="主导航" data-tauri-drag-region>
+      {mainPages.map(({ path, title, icon: Icon }) => (
+        <NavLink key={path} to={path} aria-label={title} title={title}>
+          <Icon size={15} aria-hidden="true" />
+          <span>{title}</span>
+        </NavLink>
+      ))}
+    </nav>
   );
 }
-
-export default TabBar;

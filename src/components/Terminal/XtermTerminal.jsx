@@ -14,24 +14,18 @@ import useTerminalViewport, { terminalTheme } from './useTerminalViewport';
 const XtermTerminal = ({
 	sessionId,
 	cwd,
-	onClose,
 	existingSession = false,
-	active = true
+	active = true,
+	compact = false
 }) => {
 	const { isDark } = useAppAppearance();
 	const containerRef = useRef(null);
 	const terminalRef = useRef(null);
 	const fitAddonRef = useRef(null);
 	const closedRef = useRef(false);
-	const onCloseRef = useRef(onClose);
-	onCloseRef.current = onClose;
 	const fitVisible = useTerminalViewport({ containerRef, terminalRef, fitAddonRef, sessionId, active, isDark });
 
 	useEffect(() => {
-		console.log(
-			`XtermTerminal useEffect 运行: sessionId=${sessionId}, existingSession=${existingSession}`
-		);
-
 		if (!containerRef.current) return;
 
 		closedRef.current = false;
@@ -42,9 +36,8 @@ const XtermTerminal = ({
 		let dataDisposable = null;
 		let terminal = null;
 		let fitAddon = null;
-		let heartbeatTimer = null;
 		const pendingChunks = [];
-        const managed = sessionId.startsWith("script-");
+		const managed = sessionId.startsWith('script-');
 		let backlogLoaded = !existingSession;
 		const COMMAND_DONE_MARKER = '__RUNPROJECT_CMD_DONE__:';
 		const commandDoneRegex = /__RUNPROJECT_CMD_DONE__:(\d+):(\d+)/g;
@@ -52,7 +45,7 @@ const XtermTerminal = ({
 
 		const writeDecodedText = text => {
 			if (!text) return;
-            if (managed) { terminal?.write(text); return; }
+			if (managed) { terminal?.write(text); return; }
 			const combined = markerCarry + text;
 			let carry = '';
 			for (let i = combined.length - 1; i >= 0; i--) {
@@ -114,9 +107,10 @@ const XtermTerminal = ({
 		terminal = new Terminal({
 			linkHandler,
 			cursorBlink: true,
-			fontSize: 14,
+			fontSize: compact ? 12 : 13,
+			lineHeight: compact ? 1.35 : 1.45,
 			minimumContrastRatio: 4.5,
-			fontFamily: 'Menlo, Monaco, "Courier New", monospace',
+			fontFamily: 'ui-monospace, Menlo, Monaco, monospace',
 			theme: terminalTheme(containerRef.current, isDark),
 			scrollback: 1000,
 			cols: 80,
@@ -161,35 +155,36 @@ const XtermTerminal = ({
 					if (unmounted) return;
 					closedRef.current = true;
 					terminal.write('\r\n\x1b[33m[进程已退出]\x1b[0m\r\n');
-					if (!managed) onCloseRef.current?.();
 				});
 				if (unmounted) { unlistenClose(); return; }
 
-				let sessionReady = false;
+				let sessionReady = true;
 				if (!existingSession && !managed) {
 					await invoke('create_terminal_session', {
 						sessionId,
 						config: { cwd, cols, rows }
 					});
-					sessionReady = true;
 				} else {
 					try {
-						if (visible) {
-							await invoke('resize_terminal', { sessionId, cols, rows });
-							sessionReady = true;
-						} else {
-							sessionReady = await invoke('ping_terminal_session', { sessionId });
-						}
+						if (visible) await invoke('resize_terminal', { sessionId, cols, rows });
 					} catch (error) {
 						console.warn('调整已存在会话大小失败:', error);
+					}
+					// 调整尺寸失败并不代表会话已退出。仅在原生层确认后将终端转为只读。
+					try {
+						sessionReady = await invoke('ping_terminal_session', { sessionId }) !== false;
+					} catch (error) {
+						console.warn('检查终端状态失败:', error);
 					}
 				}
 
 				if (unmounted || (closedRef.current && !managed)) return;
-				if (!sessionReady && !managed) {
+				if (!sessionReady) {
 					closedRef.current = true;
-					terminal.write('\r\n\x1b[33m[会话已结束，请新建终端]\x1b[0m\r\n');
-					return;
+					if (!managed) {
+						terminal.write('\r\n\x1b[33m[会话已结束，请新建终端]\x1b[0m\r\n');
+						return;
+					}
 				}
 
 				if (unmounted) return;
@@ -238,28 +233,10 @@ const XtermTerminal = ({
 			}
 		};
 
-		const startHeartbeat = () => {
-			heartbeatTimer = setInterval(async () => {
-				if (unmounted || closedRef.current) return;
-				try {
-					const alive = await invoke('ping_terminal_session', { sessionId });
-					if (unmounted || closedRef.current || alive) return;
-					closedRef.current = true;
-					terminal.write(managed
-						? '\r\n\x1b[33m[脚本已退出，日志保留]\x1b[0m\r\n'
-						: '\r\n\x1b[33m[终端会话已结束]\x1b[0m\r\n');
-					if (!managed) onCloseRef.current?.();
-				} catch (error) {
-					if (!unmounted) console.warn('检查终端状态失败:', error);
-				}
-			}, 5000);
-		};
-
-		initSession().then(() => { if (!unmounted) startHeartbeat(); });
+		void initSession();
 
 		// 清理
 		return () => {
-			console.log(`XtermTerminal 清理函数运行: sessionId=${sessionId}`);
 			unmounted = true;
 
 			if (dataDisposable) {
@@ -272,7 +249,6 @@ const XtermTerminal = ({
 
 			if (unlistenOutput) unlistenOutput();
 			if (unlistenClose) unlistenClose();
-			if (heartbeatTimer) clearInterval(heartbeatTimer);
 
 			if (terminal) {
 				try {
@@ -287,12 +263,12 @@ const XtermTerminal = ({
 			fitAddonRef.current = null;
 			closedRef.current = false;
 		};
-	}, [sessionId, cwd, existingSession]); // 依赖 sessionId、cwd 与 existingSession
+	}, [sessionId, cwd, existingSession, compact]);
 
 	return (
 		<div
 			ref={containerRef}
-			className='w-full h-full min-h-0 overflow-hidden bg-background text-foreground'
+			className='terminal-surface w-full h-full min-h-0 overflow-hidden bg-card text-foreground'
 		/>
 	);
 };

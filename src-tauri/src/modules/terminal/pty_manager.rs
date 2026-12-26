@@ -27,24 +27,28 @@ pub fn create_terminal_session(
     }
     let session = TerminalSession::new(config)?;
 
-    // 启动读取线程
-    let master = session.master.clone();
+    let reader = session
+        .master
+        .lock()
+        .map_err(|e| format!("获取锁失败: {}", e))?
+        .try_clone_reader();
+    let mut reader = match reader {
+        Ok(reader) => reader,
+        Err(error) => {
+            let _ = session.terminate();
+            return Err(format!("无法读取终端输出: {}", error));
+        }
+    };
     let buffer_handle = session.buffer.clone();
     let id = session_id.clone();
-    let app_clone = app.clone();
+
+    // 先注册再读取。登录脚本可能立即退出，不能让 EOF 先移除会话再被写回。
+    SESSIONS
+        .lock()
+        .map_err(|e| format!("获取锁失败: {}", e))?
+        .insert(session_id.clone(), session);
 
     std::thread::spawn(move || {
-        let mut reader = {
-            let master_guard = master.lock().unwrap();
-            match master_guard.try_clone_reader() {
-                Ok(reader) => reader,
-                Err(e) => {
-                    eprintln!("克隆 reader 失败: {}", e);
-                    return;
-                }
-            }
-        };
-
         let mut chunk = [0u8; 8192];
         let mut marker_carry = String::new();
         loop {
@@ -54,7 +58,7 @@ pub fn create_terminal_session(
                     let data = &chunk[..n];
                     let encoded = general_purpose::STANDARD.encode(data);
                     let text = String::from_utf8_lossy(data);
-                    emit_command_done_markers(&app_clone, &id, &text, &mut marker_carry);
+                    emit_command_done_markers(&app, &id, &text, &mut marker_carry);
 
                     {
                         let data_to_store = if n > MAX_BUFFER_SIZE {
@@ -73,11 +77,12 @@ pub fn create_terminal_session(
                         history.extend_from_slice(data_to_store);
                     }
 
-                    if let Err(e) = app_clone.emit(&format!("terminal-output-{}", id), encoded) {
+                    if let Err(e) = app.emit(&format!("terminal-output-{}", id), encoded) {
+                        // 前端暂时无法接收事件时仍要保留 PTY 和历史缓冲区。
                         eprintln!("发送数据失败: {}", e);
-                        break;
                     }
                 }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(e) => {
                     eprintln!("读取失败: {}", e);
                     break;
@@ -85,14 +90,10 @@ pub fn create_terminal_session(
             }
         }
 
-        let mut sessions = SESSIONS.lock().unwrap();
-        sessions.remove(&id);
-        let _ = app_clone.emit(&format!("terminal-closed-{}", id), ());
-        let _ = app_clone.emit("terminal-closed", serde_json::json!({ "sessionId": id }));
+        SESSIONS.lock().unwrap().remove(&id);
+        let _ = app.emit(&format!("terminal-closed-{}", id), ());
+        let _ = app.emit("terminal-closed", serde_json::json!({ "sessionId": id }));
     });
-
-    let mut sessions = SESSIONS.lock().map_err(|e| format!("获取锁失败: {}", e))?;
-    sessions.insert(session_id.clone(), session);
 
     Ok(session_id)
 }

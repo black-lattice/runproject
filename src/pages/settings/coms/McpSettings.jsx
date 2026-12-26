@@ -132,7 +132,7 @@ export function McpSettings() {
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-medium">添加到 Codex</h3>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             disabled={!codexConfig}
             onClick={() => copy(codexConfig)}
@@ -155,7 +155,7 @@ export function McpSettings() {
             重启 Codex，在新任务中输入“通过 RunProject 列出我的清单”，确认能够读取数据。
           </li>
         </ol>
-        <div className="rounded-lg border bg-muted/40 p-4 text-sm space-y-2">
+        <div className="rounded-lg bg-background/80 p-4 text-sm space-y-2">
           <p className="font-medium">为什么需要访问令牌？</p>
           <p className="text-muted-foreground">
             RunProject 的 MCP 可以读写任务、运行项目脚本。访问令牌相当于连接密码，
@@ -169,7 +169,7 @@ export function McpSettings() {
         <p className="text-xs text-muted-foreground">
           下方仅为配置预览，令牌已隐藏。请使用“复制完整配置”按钮，不要直接复制预览文字。
         </p>
-        <pre className="rounded-lg border bg-muted/40 p-4 text-xs overflow-x-auto whitespace-pre-wrap break-all select-text">
+        <pre className="rounded-lg bg-background/80 p-4 text-xs overflow-x-auto whitespace-pre-wrap break-all select-text">
           {codexConfig
             ? codexConfig.replace(status.token, "<访问令牌已隐藏>")
             : "启动桌面应用后显示连接配置"}
@@ -177,7 +177,7 @@ export function McpSettings() {
         <div className="flex items-center justify-between gap-3 pt-2">
           <h3 className="font-medium">其他支持 HTTP 的客户端</h3>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             disabled={!genericConfig}
             onClick={() => copy(genericConfig)}

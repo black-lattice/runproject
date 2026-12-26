@@ -2,6 +2,8 @@ export const TERMINAL_PAGE_STORAGE_KEY = 'terminal_page_state';
 
 let snapshot;
 const subscribers = new Set();
+const isValidSession = item =>
+	typeof item?.id === 'string' && item.id.length > 0 && typeof item.cwd === 'string' && item.cwd.length > 0;
 
 export const readTerminalPageState = () => {
 	if (snapshot) return snapshot;
@@ -12,8 +14,12 @@ export const readTerminalPageState = () => {
 		console.warn('读取终端状态失败:', error);
 	}
 	const terminals = (Array.isArray(stored?.terminals) ? stored.terminals : [])
-		.filter((item, index, items) => item?.id && item.cwd && items.findIndex(other => other?.id === item.id) === index)
-		.map((item, index) => ({ ...item, existingSession: true, title: item.title || `Terminal ${index + 1}` }));
+		.filter(isValidSession)
+		.filter((item, index, items) => items.findIndex(other => other.id === item.id) === index)
+		.map((item, index) => ({
+			...item, existingSession: true,
+			title: typeof item.title === 'string' && item.title ? item.title : `Terminal ${index + 1}`,
+		}));
 	snapshot = {
 		terminals,
 		activeTerminalId: terminals.some(item => item.id === stored?.activeTerminalId)
@@ -42,7 +48,7 @@ const saveTerminalPageState = next => {
 };
 
 export const upsertTerminalPageSession = terminal => {
-	if (!terminal?.id || !terminal.cwd) return;
+	if (!isValidSession(terminal)) return;
 	const current = readTerminalPageState();
 	const nextTerminal = { ...terminal, existingSession: true };
 	const exists = current.terminals.some(item => item.id === terminal.id);

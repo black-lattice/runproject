@@ -1,16 +1,11 @@
-import {
-  CheckSquareOutlined,
-  FolderOpenOutlined,
-  SettingOutlined,
-  WindowsOutlined,
-} from "@ant-design/icons";
+import { CircleCheck, FolderOpen, Settings, SquareTerminal } from "lucide-react";
 
 export const PAGE_CONFIGS = {
   projects: {
     id: "projects",
     path: "/projects",
     title: "项目管理",
-    icon: FolderOpenOutlined,
+    icon: FolderOpen,
     closable: false,
     fixed: true,
   },
@@ -18,7 +13,7 @@ export const PAGE_CONFIGS = {
     id: "terminal",
     path: "/terminal",
     title: "终端",
-    icon: WindowsOutlined,
+    icon: SquareTerminal,
     closable: false,
     fixed: true,
   },
@@ -26,7 +21,7 @@ export const PAGE_CONFIGS = {
     id: "welcome",
     path: "/welcome",
     title: "待办",
-    icon: CheckSquareOutlined,
+    icon: CircleCheck,
     closable: false,
     fixed: true,
   },
@@ -34,7 +29,7 @@ export const PAGE_CONFIGS = {
     id: "settings",
     path: "/settings",
     title: "设置",
-    icon: SettingOutlined,
+    icon: Settings,
     closable: false,
     fixed: true,
   },

@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { homeDir } from '@tauri-apps/api/path';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useToast } from '@/hooks/use-toast';
@@ -20,20 +19,6 @@ export default function useTerminalSessions({ cwd, title } = {}) {
   const [closing, setClosing] = useState({});
   const creatingRef = useRef(false);
   const closingRef = useRef(new Set());
-
-  useEffect(() => {
-    if (!isTauri()) return;
-    let disposed = false;
-    let unlisten;
-    listen('terminal-closed', event => {
-      const id = event.payload?.sessionId;
-      if (!disposed && id && !id.startsWith('script-')) removeTerminalPageSession(id);
-    }).then(dispose => {
-      if (disposed) dispose();
-      else unlisten = dispose;
-    }).catch(error => console.error('监听终端关闭失败:', error));
-    return () => { disposed = true; unlisten?.(); };
-  }, []);
 
   const addTerminal = async (chooseDirectory = false) => {
     if (creatingRef.current) return;
@@ -63,18 +48,21 @@ export default function useTerminalSessions({ cwd, title } = {}) {
     }
   };
 
-  const closeTerminal = async (id, { skipServerClose = false } = {}) => {
+  const closeTerminal = async id => {
     if (!id || closingRef.current.has(id)) return;
+    const closingTab = readTerminalPageState().terminals.find(terminal => terminal.id === id);
+    if (!closingTab) return;
     closingRef.current.add(id);
     setClosing(current => ({ ...current, [id]: true }));
     try {
-      if (!skipServerClose && isTauri()) {
+      if (isTauri()) {
         await invoke('close_terminal_session', { sessionId: id });
         if (await invoke('ping_terminal_session', { sessionId: id })) {
           throw new Error('进程仍在停止中，请稍后重试。');
         }
       }
-      removeTerminalPageSession(id);
+      // 停止期间同一条日志可能又从历史中打开，只移除发起关闭的标签。
+      if (readTerminalPageState().terminals.includes(closingTab)) removeTerminalPageSession(id);
     } catch (error) {
       toast({ title: '关闭终端失败', description: String(error), variant: 'destructive' });
     } finally {

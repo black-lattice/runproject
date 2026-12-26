@@ -1,7 +1,5 @@
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Package, Folder, RefreshCw, Settings, Info } from "lucide-react";
+import { RefreshCw, Info } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import DebugInfoPanel from "./DebugInfoPanel";
 import GitBranchSelector from "./GitBranchSelector";
@@ -20,7 +18,6 @@ function ProjectInfoCard({
   currentBranch,
   isLoadingBranches,
   onSwitchBranch,
-  onRefreshBranches,
   selectedNodeVersion,
   installedVersions,
   isLoadingVersions,
@@ -45,7 +42,11 @@ function ProjectInfoCard({
       await navigator.clipboard.writeText(project.path);
       toast({ description: "项目地址已复制到剪贴板" });
     } catch (error) {
-      toast({ title: "复制失败", description: String(error), variant: "destructive" });
+      toast({
+        title: "复制失败",
+        description: String(error),
+        variant: "destructive",
+      });
     }
   };
 
@@ -128,119 +129,112 @@ function ProjectInfoCard({
   };
 
   return (
-    <Card className="project-info-card">
-      <CardContent className="p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-accent text-primary rounded-xl">
-              <Package className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="page-title text-foreground">
-                {project.name}
-              </h2>
-              <div className="flex items-center gap-2 text-muted-foreground text-sm mt-1">
-                <Folder className="w-3.5 h-3.5" />
-                <button
-                  type="button"
-                  className="truncate max-w-[300px] rounded-sm font-mono text-left cursor-default hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={handleCopyProjectPath}
-                  aria-label="复制项目地址"
-                  title={project.path}
-                >
-                  {project.path}
-                </button>
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <OpenProjectFolderButton key={project.path} project={project} />
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground hover:text-foreground hover:bg-muted"
-              onClick={onRefreshProjectInfo}
-              title="刷新项目详情"
-            >
-              <RefreshCw
-                className={`w-4 h-4 mr-2 ${isRefreshingProjectInfo ? "animate-spin" : ""}`}
-              />
-              刷新
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground hover:text-foreground hover:bg-muted"
-              onClick={onToggleDebugInfo}
-            >
-              <Settings className="w-4 h-4 mr-2" />
-              调试信息
-            </Button>
-          </div>
+    <section aria-label="项目详情">
+      <div className="project-heading">
+        <span className="project-folder" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate" title={project.name}>
+            {project.name}
+          </h2>
+          <button
+            type="button"
+            className="project-path"
+            onClick={handleCopyProjectPath}
+            title={project.path}
+            aria-label="复制项目地址"
+          >
+            {project.path}
+          </button>
         </div>
-
-        {showDebugInfo && (
-          <DebugInfoPanel
+        <div className="project-actions">
+          <OpenProjectFolderButton
+            key={project.path}
             project={project}
-            sortedCommands={project.commands || []}
+            iconOnly
           />
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          <EditorSelector
-            project={project}
-            selectedEditor={selectedEditor}
-            availableEditors={availableEditors}
-            isLoadingEditors={isLoadingEditors}
-            onEditorChange={onEditorChange}
-            onRefreshEditors={onRefreshEditors}
-          />
-
-          <GitBranchSelector
-            branches={branches}
-            currentBranch={currentBranch}
-            isLoadingBranches={isLoadingBranches}
-            onSwitchBranch={onSwitchBranch}
-            onOpenWorktreeDialog={handleOpenWorktreeDialog}
-          />
-
-          {(!project.projectType || project.projectType === 'node') && <><NodeVersionSelector
-            project={project}
-            selectedNodeVersion={selectedNodeVersion}
-            installedVersions={installedVersions}
-            isLoadingVersions={isLoadingVersions}
-            onVersionChange={onVersionChange}
-            onInstallNode={onInstallNode}
-            isNodeInstalled={isNodeInstalled}
-          />
-
-          <PackageManagerBadge project={project} /></>}
+          <button
+            type="button"
+            className="project-tool"
+            disabled={isRefreshingProjectInfo}
+            title="刷新项目详情"
+            aria-label="刷新项目详情"
+            onClick={onRefreshProjectInfo}
+          >
+            <RefreshCw
+              size={16}
+              className={isRefreshingProjectInfo ? "animate-spin" : ""}
+            />
+          </button>
+          <button
+            type="button"
+            className="project-tool"
+            title="调试信息"
+            aria-label="调试信息"
+            aria-expanded={showDebugInfo}
+            onClick={onToggleDebugInfo}
+          >
+            <Info size={17} />
+          </button>
         </div>
-        {project.packageName && project.packageName !== project.name && <p className="mt-3 text-xs text-muted-foreground">包名：{project.packageName}</p>}
-        {project.metadataError && <p role="alert" className="mt-3 text-xs text-destructive">{project.metadataError}</p>}
-
-        {(project.packageManager === "yarn" ||
-          project.packageManager === "pnpm") && (
-          <div className="mt-4 flex items-start gap-2 text-xs text-muted-foreground bg-muted p-2 rounded">
-            <Info className="w-4 h-4 mt-0.5 flex-shrink-0" />
-            <p>使用 {project.packageManager} 语法自动适配命令与依赖安装</p>
-          </div>
-        )}
-
-        <GitWorktreeDialog
-          isOpen={showWorktreeDialog}
-          onClose={() => setShowWorktreeDialog(false)}
-          worktrees={worktrees}
-          branches={branches}
-          onCreateWorktree={handleCreateWorktree}
-          onRemoveWorktree={handleRemoveWorktree}
-          onOpenWorktree={handleOpenWorktree}
+      </div>
+      <div className="project-env">
+        <EditorSelector
+          project={project}
           selectedEditor={selectedEditor}
           availableEditors={availableEditors}
-          project={project}
+          isLoadingEditors={isLoadingEditors}
+          onEditorChange={onEditorChange}
+          onRefreshEditors={onRefreshEditors}
         />
-      </CardContent>
-    </Card>
+
+        <GitBranchSelector
+          branches={branches}
+          currentBranch={currentBranch}
+          isLoadingBranches={isLoadingBranches}
+          onSwitchBranch={onSwitchBranch}
+          onOpenWorktreeDialog={handleOpenWorktreeDialog}
+        />
+
+        {(!project.projectType || project.projectType === "node") && (
+          <>
+            <NodeVersionSelector
+              project={project}
+              selectedNodeVersion={selectedNodeVersion}
+              installedVersions={installedVersions}
+              isLoadingVersions={isLoadingVersions}
+              onVersionChange={onVersionChange}
+              onInstallNode={onInstallNode}
+              isNodeInstalled={isNodeInstalled}
+            />
+
+            <PackageManagerBadge project={project} />
+          </>
+        )}
+      </div>
+      {project.metadataError && (
+        <p role="alert" className="mt-3 text-xs text-destructive">
+          {project.metadataError}
+        </p>
+      )}
+      {showDebugInfo && (
+        <DebugInfoPanel
+          project={project}
+          sortedCommands={project.commands || []}
+        />
+      )}
+
+      <GitWorktreeDialog
+        isOpen={showWorktreeDialog}
+        onClose={() => setShowWorktreeDialog(false)}
+        worktrees={worktrees}
+        branches={branches}
+        onCreateWorktree={handleCreateWorktree}
+        onRemoveWorktree={handleRemoveWorktree}
+        onOpenWorktree={handleOpenWorktree}
+        loading={isLoadingWorktrees}
+        availableEditors={availableEditors}
+      />
+    </section>
   );
 }
 

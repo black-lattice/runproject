@@ -84,6 +84,7 @@ function CommandPalette({
 	};
 
 	const handleKeyDown = event => {
+		if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
 		if (event.key === 'ArrowDown') {
 			event.preventDefault();
 			setHighlightIndex(current =>
@@ -116,18 +117,19 @@ function CommandPalette({
 				<div className='p-4 space-y-3'>
 					<Input
 						autoFocus
-						placeholder='搜索项目或命令...'
+						aria-label='搜索项目或命令'
+						placeholder='搜索项目或命令…'
 						value={query}
 						onChange={event => setQuery(event.target.value)}
 						onKeyDown={handleKeyDown}
 					/>
-					<div className='max-h-96 overflow-auto rounded-md border border-border'>
+					<div className='max-h-[min(24rem,55vh)] overflow-auto rounded-lg'>
 						{items.length === 0 ? (
 							<div className='p-6 text-center text-sm text-muted-foreground'>
 								没有匹配项
 							</div>
 						) : (
-							<div className='divide-y'>
+							<div className='space-y-0.5'>
 								{items.map((item, index) => {
 									const isActive = index === highlightIndex;
 									if (item.type === 'project') {

@@ -26,9 +26,9 @@ Browse workspaces, inspect project scripts, and choose a project environment. Th
 | Node.js environments | Use NVM / FNM integration to choose a Node.js version and package manager for each project |
 | Built-in terminal | Open a terminal panel within the project page, use multiple sessions, or switch to the dedicated terminal page |
 | Git and editors | View and switch Git branches, and open a project in an editor or file manager |
-| To-dos | Click the plus button to add an item, the text to edit it, or the circle to mark it complete |
+| To-dos | Organize tasks by day, evening, and list. Edit in place, undo a change, or switch to two columns |
 | MCP integration | Access local project, task, and script management from compatible MCP clients |
-| Appearance | Choose a light or dark theme |
+| Appearance | Follow the system or choose light or dark mode, with five accent colors |
 
 ## Download and install
 
@@ -56,17 +56,19 @@ Running project scripts requires the appropriate Node.js environment and package
 5. Add tags to workspaces, projects, and scripts to make them easier to find.
 6. After editing `package.json`, use Refresh (刷新) in the project details to reload its information.
 
+The project page shows all scripts for the selected project. Filter by name, command, or tag. The tray lists tagged commands for quick access.
+
 On the project management page, press `⌘/Ctrl + K` to search projects and commands, or `⌘/Ctrl + Shift + O` to add a workspace.
 
 Workspaces import direct child folders, preserving folder names and non-Node projects. Selecting a directory with its own project manifest imports that project itself. To manage a project deeper in the directory tree, add its directory as a separate workspace. Node package names remain available as metadata.
 
 ## Manage to-dos
 
-Open To-dos (待办) in the top bar. Click the plus button on the left to expand the input and shift the list to the right. Use Shift + Enter for a line break. Press Enter or click the return icon to add the item at the top of the list. The input closes automatically.
+Open To-dos (待办) and press `N` or click Add (添加待办). Enter a title, add notes, and choose a time and list. In the title, Enter saves and Shift + Enter inserts a line break. Click an existing item to edit it or press Esc to cancel.
 
-Click the text to edit it in place. Press Enter or click elsewhere to save, Shift + Enter to insert a line break, or Esc to cancel.
+Today (今天) includes overdue tasks and plans for today and tonight. Use the bottom-right control to see the two groups side by side. Find unscheduled items in Inbox (收件箱) and browse open tasks across lists in All To-dos (全部待办).
 
-Click the circle to mark an item complete. Completed items appear with a strikethrough below unfinished items, most recent first. Click the circle again to return the item to its original position. You can also check or uncheck items in the tray.
+After checking an item, use Undo or uncheck it in Completed (已完成). The tray supports quick entry and lists open items and items completed today.
 
 In-app reminders require the application to remain running. No system notifications are sent after the app has fully quit.
 
@@ -80,7 +82,9 @@ See the [MCP guide](docs/MCP.md) for configuration and tool details (in Chinese)
 
 - “Running” means that the process is alive. Check its logs to determine whether a service is ready.
 - Script run records last for the current app session. External Kitty sessions are not included in the run overview.
-- Hiding the terminal panel keeps sessions alive. Closing a session ends its process; ended sessions do not restart automatically.
+- Hiding the panel keeps sessions alive. Manually closing a running session ends its process. Shell tabs disappear when the shell exits.
+- The built-in terminal checks every five seconds. Tabs stay open for about 15 seconds after success or a stop, and about a minute after failure. A lack of output never triggers cleanup.
+- Reopen logs under Recently ended (最近结束) on the project page during the current app session. The selected history log stays open while you read it.
 - Scripts execute in local project directories. Their behavior is defined by each project's `package.json`.
 
 ## Feedback

@@ -1,85 +1,69 @@
-import { useRef, useState } from "react";
-import { Check } from "lucide-react";
-import { isFinished } from "@/utils/taskModel";
-import {
-  createTodoEnterGuard,
-  normalizeTodoTitle,
-} from "@/utils/trayTodoInput";
+import { AlignLeft, Check } from "lucide-react";
+import { dateKey, isFinished, taskLists } from "@/utils/taskModel";
+import { planFor, plans } from "@/utils/todoWorkspace";
+import { completedTime } from "@/utils/trayTodos";
 
-export default function TodoRow({ item, disabled, onRename, onToggle }) {
-  const guard = useRef(createTodoEnterGuard());
-  const cancel = useRef(false);
-  // 仅在实际输入后保留本地草稿，其他时候直接显示同步过来的标题。
-  const [draft, setDraft] = useState(null);
-  const [error, setError] = useState("");
-  const value = draft ?? item.title;
+function metadata(task, today, current) {
+  if (isFinished(task)) {
+    const completed = completedTime(task);
+    if (!completed) return "";
+    const date = new Date(completed);
+    return dateKey(date) === today
+      ? "今天"
+      : `${date.getMonth() + 1}月${date.getDate()}日`;
+  }
+  const list = taskLists(task)
+    .filter((name) => name !== "收件箱")
+    .join("、");
+  const plan =
+    task.date && task.date !== today ? task.date : plans[planFor(task, today)];
+  const showPlan = current === "all" || current.startsWith("list:");
+  return [
+    showPlan || (task.date && task.date !== today) ? plan : "",
+    task.time,
+    showPlan ? "" : list,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export default function TodoRow({
+  item,
+  today,
+  current,
+  disabled,
+  onEdit,
+  onToggle,
+}) {
   const done = Boolean(isFinished(item));
-
-  function finishEditing() {
-    if (cancel.current) {
-      cancel.current = false;
-    } else if (draft !== null) {
-      if (disabled) return;
-      try {
-        const title = normalizeTodoTitle(draft);
-        if (title && title !== item.title) onRename(title);
-      } catch (failure) {
-        setError(failure.message || "待办修改失败，请重试");
-        return;
-      }
-    }
-    setDraft(null);
-    setError("");
-  }
-
-  function handleKeyDown(event) {
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
-      return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      cancel.current = true;
-      event.currentTarget.blur();
-    } else if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      if (guard.current.shouldSubmit(event)) event.currentTarget.blur();
-    }
-  }
-
+  const meta = metadata(item, today, current);
   return (
-    <li className="todo-row">
+    <li className={done ? "todo-row is-done" : "todo-row"}>
       <label className="todo-check">
         <input
           type="checkbox"
           checked={done}
+          disabled={disabled}
           aria-label={`${done ? "标为未完成" : "完成"}：${item.title}`}
-          disabled={disabled}
-          onChange={onToggle}
+          onChange={() => onToggle(item)}
         />
-        <Check size={12} strokeWidth={3} aria-hidden="true" />
+        <Check size={13} strokeWidth={2.8} aria-hidden />
       </label>
-      <div className="todo-text" data-value={value}>
-        <textarea
-          rows={1}
-          className={done ? "is-done" : undefined}
-          aria-label={done ? "编辑已完成待办" : "编辑待办"}
-          aria-invalid={Boolean(error)}
-          disabled={disabled}
-          value={value}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setError("");
-          }}
-          onCompositionStart={() => guard.current.compositionStart()}
-          onCompositionEnd={() => guard.current.compositionEnd()}
-          onKeyDown={handleKeyDown}
-          onBlur={finishEditing}
-        />
-        {error && (
-          <p role="alert" className="text-destructive">
-            {error}
-          </p>
-        )}
-      </div>
+      <button
+        type="button"
+        className="todo-title"
+        disabled={disabled}
+        aria-label={`编辑：${item.title}`}
+        onClick={() => onEdit(item)}
+      >
+        {item.title}
+        {item.detail && <AlignLeft size={13} aria-hidden />}
+      </button>
+      {meta && (
+        <span className="todo-meta" title={meta}>
+          {meta}
+        </span>
+      )}
     </li>
   );
 }

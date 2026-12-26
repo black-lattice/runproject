@@ -1,114 +1,186 @@
-import { useRef, useState } from "react";
-import { Input } from "antd";
-import { CornerDownLeft, Plus } from "lucide-react";
-import { createTodoEnterGuard, createTrayTodo } from "@/utils/trayTodoInput";
+import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { createTodoEnterGuard } from "@/utils/trayTodoInput";
+import { plans } from "@/utils/todoWorkspace";
+import TodoIcon from "./TodoIcon";
 
-export default function TodoComposer({ disabled, onAdd }) {
-  const input = useRef(null);
-  const button = useRef(null);
-  const guard = useRef(createTodoEnterGuard());
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState("");
+function Picker({ label, icon, value, options, disabled, onChange }) {
+  return (
+    <label className="todo-picker">
+      <TodoIcon name={icon} size={15} />
+      <span>{options.find(([id]) => id === value)?.[1]}</span>
+      <ChevronDown size={13} aria-hidden />
+      <select
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {options.map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export default function TodoComposer({
+  ref,
+  initial,
+  folders,
+  disabled,
+  onSave,
+  onCancel,
+}) {
+  const [draft, setDraft] = useState(initial);
   const [error, setError] = useState("");
-  const hasText = Boolean(draft.trim());
-  const action = !open ? "添加待办" : hasText ? "确认添加" : "收起输入框";
+  const input = useRef(null);
+  const guard = useRef(createTodoEnterGuard());
 
-  function close() {
-    setOpen(false);
+  useLayoutEffect(() => {
+    input.current.focus({ preventScroll: true });
+    input.current.closest(".todo-editor").scrollIntoView({ block: "nearest" });
+  }, []);
+
+  function update(key, value) {
+    setDraft({ ...draft, [key]: value });
     setError("");
-    button.current?.focus();
   }
-
-  function submit() {
-    if (disabled) return;
+  function finish(explicit = false) {
+    if (disabled) return false;
+    if (!draft.title.trim()) {
+      if (!draft.source && explicit) {
+        input.current.focus();
+        return false;
+      }
+      onCancel();
+      return true;
+    }
     try {
-      const item = createTrayTodo(draft);
-      if (!item) return;
-      onAdd(item);
-      setDraft("");
-      close();
+      onSave(draft);
+      return true;
     } catch (failure) {
-      setError(failure.message || "待办添加失败，请重试");
-      input.current?.focus();
+      setError(failure.message || "待办保存失败，请重试");
+      input.current.focus();
+      return false;
     }
   }
 
+  // 切换清单、勾选或打开另一行之前，先保存原有编辑；校验失败则留在原位。
+  useImperativeHandle(ref, () => ({
+    finish,
+    suspend() {
+      if (draft.source) return finish();
+      onCancel(draft);
+      return true;
+    },
+  }));
+
   function handleKeyDown(event) {
-    // 中文输入法选词时交给系统处理，避免误提交或在取消选词时收起输入框。
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
       return;
     if (event.key === "Escape") {
       event.preventDefault();
-      close();
-      return;
+      onCancel(draft.source ? null : draft);
+    } else if (
+      event.target === input.current &&
+      event.key === "Enter" &&
+      !event.shiftKey
+    ) {
+      event.preventDefault();
+      if (guard.current.shouldSubmit(event)) finish(true);
     }
-    if (event.key !== "Enter" || event.shiftKey) return;
-    event.preventDefault();
-    if (guard.current.shouldSubmit(event)) submit();
   }
+  const choices = Object.entries(plans);
+  if (draft.initialPlan === "scheduled")
+    choices.unshift([
+      "scheduled",
+      [draft.source.date, draft.source.time].filter(Boolean).join(" "),
+    ]);
+  const lists = [
+    ["收件箱", "无清单"],
+    ...Array.from(folders.keys(), (name) => [name, name]),
+  ];
 
   return (
-    <div className={open ? "todo-composer is-open" : "todo-composer"}>
-      <div
-        className="todo-field"
-        onBlur={(event) => {
-          if (!hasText && !event.currentTarget.contains(event.relatedTarget))
-            setOpen(false);
-        }}
-      >
-        <div className="todo-editor" id="todo-editor">
-          {open && (
-            <Input.TextArea
-              id="todo-input"
-              ref={input}
-              autoFocus
-              autoSize={{ minRows: 1 }}
-              variant="borderless"
-              aria-label="待办内容"
-              placeholder="添加待办"
-              value={draft}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? "todo-input-error" : undefined}
-              onChange={(event) => {
-                setDraft(event.target.value);
-                setError("");
-              }}
-              onCompositionStart={() => guard.current.compositionStart()}
-              onCompositionEnd={() => guard.current.compositionEnd()}
-              onKeyDown={handleKeyDown}
-            />
-          )}
-        </div>
-        <button
-          ref={button}
-          type="button"
-          className="todo-add"
-          aria-label={action}
-          aria-expanded={open}
-          aria-controls="todo-editor"
-          title={open && hasText ? "确认添加（Enter）" : action}
+    <form
+      className="todo-editor"
+      aria-label={draft.source ? "编辑待办" : "添加待办"}
+      onKeyDown={handleKeyDown}
+      onSubmit={(event) => {
+        event.preventDefault();
+        finish(true);
+      }}
+      onMouseDown={(event) => {
+        // WebKit 点击按钮时不一定会聚焦，避免点击取消前先触发失焦保存。
+        if (!event.target.closest("textarea,select,label"))
+          event.preventDefault();
+      }}
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        if (event.relatedTarget?.closest(".todo-row, .todo-add, .todo-nav"))
+          return;
+        if (draft.source || (!draft.title.trim() && !draft.detail)) finish();
+      }}
+    >
+      <textarea
+        aria-label="待办内容"
+        rows={1}
+        ref={input}
+        placeholder="写下待办"
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? "todo-editor-error" : undefined}
+        value={draft.title}
+        disabled={disabled}
+        onChange={(event) => update("title", event.target.value)}
+        onCompositionStart={() => guard.current.compositionStart()}
+        onCompositionEnd={() => guard.current.compositionEnd()}
+      />
+      <textarea
+        aria-label="备注"
+        rows={1}
+        placeholder="备注"
+        disabled={disabled}
+        value={draft.detail}
+        onChange={(event) => update("detail", event.target.value)}
+      />
+      <div className="todo-actions">
+        <Picker
+          label="安排时间"
+          icon={draft.plan === "scheduled" ? "later" : draft.plan}
+          value={draft.plan}
+          options={choices}
           disabled={disabled}
-          onMouseDown={(event) => {
-            if (open) event.preventDefault();
-          }}
-          onClick={() => {
-            if (!open) setOpen(true);
-            else if (hasText) submit();
-            else close();
-          }}
-        >
-          {open && hasText ? (
-            <CornerDownLeft size={18} aria-hidden="true" />
-          ) : (
-            <Plus className="todo-plus" size={24} aria-hidden="true" />
-          )}
-        </button>
+          onChange={(value) => update("plan", value)}
+        />
+        <Picker
+          label="选择清单"
+          icon="folder"
+          value={draft.list}
+          options={lists}
+          disabled={disabled}
+          onChange={(value) => update("list", value)}
+        />
+        <div className="todo-buttons">
+          <button
+            type="button"
+            className="todo-quiet"
+            onClick={() => onCancel()}
+          >
+            取消
+          </button>
+          <button type="submit" className="todo-action" disabled={disabled}>
+            {draft.source ? "完成" : "添加"}
+          </button>
+        </div>
       </div>
       {error && (
-        <p id="todo-input-error" className="mt-2 text-destructive" role="alert">
+        <p id="todo-editor-error" className="todo-error" role="alert">
           {error}
         </p>
       )}
-    </div>
+    </form>
   );
 }

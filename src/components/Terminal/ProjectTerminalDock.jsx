@@ -46,7 +46,7 @@ export default function ProjectTerminalDock({ project }) {
   return (
     <section ref={rootRef} className="relative z-30 shrink-0 border-t border-border bg-background" aria-label="项目终端">
       {!visible && <button type="button" onClick={show} aria-expanded={false} aria-controls="project-terminal-panel"
-        className="flex h-8 w-full items-center gap-2 px-3 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+        className="term-dock-toggle">
         <Terminal className="h-3.5 w-3.5" />终端
         {terminals.length > 0 && <span>{terminals.length} 个会话</span>}
         <ChevronUp className="ml-auto h-3.5 w-3.5" />

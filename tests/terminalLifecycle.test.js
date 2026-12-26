@@ -15,14 +15,14 @@ function load(file, imports, globals) {
   return module.exports;
 }
 
-function terminalHarness({ id = 'terminal-1', alive = true, delayedListen = false, imports = {} } = {}) {
+function terminalHarness({ id = 'terminal-1', alive = true, resizeFailure = false, delayedListen = false, imports = {} } = {}) {
   const effects = [], listeners = {}, calls = [], output = [], pendingListen = deferred();
-  let heartbeat, closed = 0, disposed = 0;
+  let send, disposed = 0;
   let fit = 0;
   class FakeTerminal {
     constructor() { this.cols = 80; this.rows = 24; }
     loadAddon() {} open() {} write(text) { output.push(text); }
-    onData() { return { dispose() {} }; } dispose() { disposed++; }
+    onData(handler) { send = handler; return { dispose() { send = null; } }; } dispose() { disposed++; }
   }
   const module = load('src/components/Terminal/XtermTerminal.jsx', {
     react: { useEffect: effect => effects.push(effect), useRef: value => ({ current: value }) },
@@ -30,7 +30,7 @@ function terminalHarness({ id = 'terminal-1', alive = true, delayedListen = fals
     xterm: { Terminal: FakeTerminal }, '@xterm/addon-fit': { FitAddon: class { fit() { fit++; } } },
     '@tauri-apps/api/core': { invoke: async (command, args) => {
       calls.push({ command, args });
-      if (command === 'resize_terminal' && !alive) throw new Error('会话不存在');
+      if (command === 'resize_terminal' && (!alive || resizeFailure)) throw new Error('无法调整终端大小');
       if (command === 'ping_terminal_session') return alive;
       if (command === 'get_terminal_buffer') return Buffer.from('历史日志\r\n').toString('base64');
     } },
@@ -48,12 +48,11 @@ function terminalHarness({ id = 'terminal-1', alive = true, delayedListen = fals
   }, {
     atob, btoa, TextDecoder, TextEncoder, Uint8Array, navigator: { platform: 'MacIntel' },
     requestAnimationFrame: callback => { queueMicrotask(callback); return 1; },
-    setInterval: callback => { heartbeat = callback; return 1; }, clearInterval: () => { heartbeat = null; },
   });
-  const tree = module.default({ sessionId: id, cwd: '/项目', existingSession: true, onClose: () => closed++ });
+  const tree = module.default({ sessionId: id, cwd: '/项目', existingSession: true });
   tree.props.ref.current = {};
   const cleanup = effects.map(effect => effect());
-  return { calls, output, listeners, pendingListen, cleanup: () => cleanup.forEach(fn => fn?.()), heartbeat: () => heartbeat?.(), closed: () => closed, disposed: () => disposed, fit: () => fit };
+  return { calls, output, listeners, pendingListen, cleanup: () => cleanup.forEach(fn => fn?.()), send: data => send?.(data), disposed: () => disposed, fit: () => fit };
 }
 
 test('Cmd + left click opens terminal web links in the default browser', async t => {
@@ -106,11 +105,25 @@ test('attaching and remounting a live terminal restores logs without spawning or
   }
 });
 
-test('an ended managed script still loads logs; an expired shell never silently respawns', async () => {
+test('a resize error keeps a live PTY writable until native exit', async t => {
+  const shell = terminalHarness({ resizeFailure: true });
+  t.after(shell.cleanup);
+  await tick();
+  shell.send('pwd\r');
+  const writes = () => shell.calls.filter(call => call.command === 'write_to_terminal');
+  assert.equal(writes().length, 1);
+  assert.equal(atob(writes()[0].args.data), 'pwd\r');
+  shell.listeners['terminal-closed-terminal-1']();
+  shell.send('ls\r');
+  assert.equal(writes().length, 1);
+});
+
+test('an ended managed script still loads read-only logs; an expired shell never silently respawns', async () => {
   const script = terminalHarness({ id: 'script-1', alive: false });
-  await tick(); await script.heartbeat();
+  await tick();
+  script.send('ls\r');
   assert.ok(script.output.some(text => text.includes('历史日志')));
-  assert.equal(script.closed(), 0);
+  assert.equal(script.calls.some(call => call.command === 'write_to_terminal'), false);
   assert.equal(script.calls.some(call => call.command === 'create_terminal_session'), false);
   script.cleanup();
   const shell = terminalHarness({ alive: false });

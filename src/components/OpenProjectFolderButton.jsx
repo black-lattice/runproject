@@ -4,7 +4,7 @@ import { FolderOpen, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 
-function OpenProjectFolderButton({ project, compact = false }) {
+function OpenProjectFolderButton({ project, compact = false, iconOnly = false }) {
 	const [opening, setOpening] = useState(false);
 	const pending = useRef(false);
 	const { toast } = useToast();
@@ -28,9 +28,9 @@ function OpenProjectFolderButton({ project, compact = false }) {
 	return (
 		<Button
 			type='button'
-			variant={compact ? 'ghost' : 'outline'}
-			size={compact ? 'icon' : 'sm'}
-			className={compact ? 'h-8 w-8 shrink-0 text-muted-foreground hover:text-primary' : ''}
+			variant={compact || iconOnly ? 'ghost' : 'outline'}
+			size={compact || iconOnly ? 'icon' : 'sm'}
+			className={compact || iconOnly ? 'project-tool' : ''}
 			data-no-select='true'
 			aria-label={label}
 			title={`${label}\n${project.path}`}
@@ -38,7 +38,7 @@ function OpenProjectFolderButton({ project, compact = false }) {
 			onClick={handleOpen}
 		>
 			{opening ? <Loader2 aria-hidden='true' className='w-4 h-4 animate-spin' /> : <FolderOpen aria-hidden='true' className='w-4 h-4' />}
-			{!compact && (opening ? '正在打开…' : '打开文件夹')}
+			{!compact && !iconOnly && (opening ? '正在打开…' : '打开文件夹')}
 		</Button>
 	);
 }

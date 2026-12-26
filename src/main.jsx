@@ -20,6 +20,6 @@ if (isTrayPanel) {
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    {isTrayPanel ? <TrayPanel /> : <AppTheme><App /></AppTheme>}
+    <AppTheme>{isTrayPanel ? <TrayPanel /> : <App />}</AppTheme>
   </React.StrictMode>,
 );

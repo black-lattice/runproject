@@ -1,116 +1,59 @@
 import { invoke } from '@tauri-apps/api/core';
-import { Edit3 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Code2 } from 'lucide-react';
 import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger
-} from '@/components/ui/tooltip';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import traeIcon from '@/assets/icons/www.trae.ai.ico';
-import cursorIcon from '@/assets/icons/cursor.com.ico';
-const EDITOR_ICONS = {
-  trae: traeIcon,
-  cursor: cursorIcon
-};
 
-function EditorSelector({
-	project,
-	selectedEditor,
-	availableEditors,
-	isLoadingEditors,
-	onEditorChange,
-	onRefreshEditors
+export default function EditorSelector({
+  project,
+  selectedEditor,
+  availableEditors,
+  isLoadingEditors,
+  onEditorChange,
+  onRefreshEditors,
 }) {
-	const { toast } = useToast();
+  const { toast } = useToast();
+  const installed = availableEditors.filter((editor) => editor.installed);
+  const editors = installed.length
+    ? installed
+    : availableEditors.filter((editor) => ['trae', 'cursor'].includes(editor.id));
+  const selected = editors.find((editor) => editor.id === selectedEditor);
 
-	const handleOpenInEditor = async editorId => {
-		const editor = availableEditors.find(e => e.id === editorId);
-		if (!editor) return;
+  async function choose(editorId) {
+    if (editorId === 'refresh') return onRefreshEditors({ forceRefresh: true });
+    const editor = editors.find((item) => item.id === editorId);
+    if (!editor) return;
+    try {
+      await invoke('open_project_in_editor', { editorId, projectPath: project.path });
+      onEditorChange(editorId);
+      toast({ title: '打开成功', description: `已在 ${editor.name} 中打开项目` });
+    } catch (error) {
+      toast({ title: '打开失败', description: String(error), variant: 'destructive' });
+    }
+  }
 
-		try {
-			await invoke('open_project_in_editor', {
-				editorId: editorId,
-				projectPath: project.path
-			});
-
-			onEditorChange(editorId);
-
-			toast({
-				title: '打开成功',
-				description: `已在 ${editor.name} 中打开项目`
-			});
-		} catch (error) {
-			console.error('打开项目失败:', error);
-			toast({
-				title: '打开失败',
-				description: error.toString(),
-				variant: 'destructive'
-			});
-		}
-	};
-
-	const supportedEditors = availableEditors.filter(
-    (e) => e.id === 'trae' || e.id === 'cursor'
-  );
-  const installedEditors = supportedEditors.filter((e) => e.installed);
-  const displayEditors =
-    installedEditors.length > 0 ? installedEditors : supportedEditors;
-
+  // This is an action menu. Keep the selected editor actionable on every visit.
   return (
-    <div className="flex items-center gap-3 p-3 bg-muted rounded-lg border border-border transition-colors hover:border-primary/25 hover:bg-accent/30 group">
-      <div className="p-2 bg-card rounded-md  text-primary group-hover:text-primary">
-        <Edit3 className="w-4 h-4" />
-      </div>
-      <div className="flex-1 min-w-0 flex items-center gap-2">
-        <div className="flex-1 min-w-0">
-          <label className="text-xs font-semibold text-muted-foreground  mb-0.5 block">
-            Editor
-          </label>
-          {isLoadingEditors ? (
-            <div className="flex items-center gap-2 text-muted-foreground h-8">
-              <div className="w-3 h-3 border-2 border-border border-t-transparent rounded-full animate-spin"></div>
-              <span className="text-xs">Checking...</span>
-            </div>
-          ) : displayEditors.length > 0 ? (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {displayEditors.map((editor) => {
-                const iconPath = EDITOR_ICONS[editor.id];
-                return (
-                  <TooltipProvider key={editor.id}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          className="h-8 w-8 text-muted-foreground hover:text-primary hover:border-primary/25"
-                          onClick={() => handleOpenInEditor(editor.id)}
-                        >
-                          <img
-                            src={iconPath}
-                            alt={editor.name}
-                            className="w-4 h-4"
-                          />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>{editor.name}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                );
-              })}
-            </div>
-          ) : (
-            <span className="text-sm text-muted-foreground italic">
-              No Editor Found
-            </span>
-          )}
-        </div>
-      </div>
-    </div>
+    <Select value="" onValueChange={choose} disabled={isLoadingEditors}>
+      <SelectTrigger className="env-choice" aria-label="在编辑器中打开" title="在编辑器中打开">
+        <Code2 size={14} />
+        <SelectValue placeholder={isLoadingEditors ? '检测中…' : selected?.name || '编辑器'} />
+      </SelectTrigger>
+      <SelectContent>
+        {editors.map((editor) => (
+          <SelectItem key={editor.id} value={editor.id}>
+            {editor.name}
+          </SelectItem>
+        ))}
+        {editors.length > 0 && <SelectSeparator />}
+        <SelectItem value="refresh">重新检测编辑器</SelectItem>
+      </SelectContent>
+    </Select>
   );
 }
-
-export default EditorSelector;

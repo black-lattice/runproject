@@ -1,252 +1,169 @@
-import { useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { FolderOpen, GitBranch, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue
-} from '@/components/ui/select';
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger
-} from '@/components/ui/tooltip';
-import { FolderOpen, Trash2, Plus, X } from 'lucide-react';
-import { invoke } from '@tauri-apps/api/core';
+import { useToast } from '@/hooks/use-toast';
 import traeIcon from '@/assets/icons/www.trae.ai.ico';
 import cursorIcon from '@/assets/icons/cursor.com.ico';
 
-const EDITOR_ICONS = {
-	trae: traeIcon,
-	cursor: cursorIcon
-};
+const EDITOR_ICONS = { trae: traeIcon, cursor: cursorIcon };
 
-function GitWorktreeDialog({
-	isOpen,
-	onClose,
-	worktrees,
-	branches,
-	onCreateWorktree,
-	onRemoveWorktree,
-	onOpenWorktree,
-	selectedEditor,
-	availableEditors,
-	project
+export default function GitWorktreeDialog({
+  isOpen,
+  onClose,
+  worktrees,
+  loading,
+  branches,
+  onCreateWorktree,
+  onRemoveWorktree,
+  onOpenWorktree,
+  availableEditors,
 }) {
-	const [selectedBranch, setSelectedBranch] = useState('');
-	const [worktreeName, setWorktreeName] = useState('');
+  const dialog = useRef(null);
+  const [selectedBranch, setSelectedBranch] = useState('');
+  const [worktreeName, setWorktreeName] = useState('');
+  const { toast } = useToast();
 
-	if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const panel = dialog.current;
+    panel.showModal();
+    return () => panel.close();
+  }, [isOpen]);
+  if (!isOpen) return null;
 
-	const handleBranchChange = branchName => {
-		setSelectedBranch(branchName);
-		const sanitizedBranchName = branchName.replace(/[^a-zA-Z0-9-]/g, '-');
-		setWorktreeName(`${sanitizedBranchName}-worktree`);
-	};
+  function selectBranch(event) {
+    const name = event.target.value;
+    setSelectedBranch(name);
+    setWorktreeName(name ? `${name.replace(/[^a-zA-Z0-9-]/g, '-')}-worktree` : '');
+  }
 
-	const handleCreate = () => {
-		if (selectedBranch && worktreeName) {
-			onCreateWorktree(selectedBranch, worktreeName);
-			setSelectedBranch('');
-			setWorktreeName('');
-		}
-	};
+  function create(event) {
+    event.preventDefault();
+    if (!selectedBranch || !worktreeName) return;
+    onCreateWorktree(selectedBranch, worktreeName);
+    setSelectedBranch('');
+    setWorktreeName('');
+  }
 
-	const handleOpenInEditor = async (worktreePath, editorId) => {
-		const editor = availableEditors.find(e => e.id === editorId);
-		if (!editor) return;
+  async function openEditor(projectPath, editorId) {
+    try {
+      await invoke('open_project_in_editor', { editorId, projectPath });
+    } catch (error) {
+      toast({ title: '打开项目失败', description: String(error), variant: 'destructive' });
+    }
+  }
 
-		try {
-			await invoke('open_project_in_editor', {
-				editorId: editorId,
-				projectPath: worktreePath
-			});
-		} catch (error) {
-			console.error('打开项目失败:', error);
-		}
-	};
+  const supported = availableEditors.filter((editor) => EDITOR_ICONS[editor.id]);
+  const installed = supported.filter((editor) => editor.installed);
+  const editors = installed.length ? installed : supported;
+  const used = new Set(worktrees.map((tree) => tree.branch));
+  const choices = branches.filter((branch) => !used.has(branch.name));
 
-	const supportedEditors = availableEditors.filter(
-		e => e.id === 'trae' || e.id === 'cursor'
-	);
-	const installedEditors = supportedEditors.filter(e => e.installed);
-	const displayEditors =
-		installedEditors.length > 0 ? installedEditors : supportedEditors;
-
-	const worktreeBranches = worktrees.map(w => w.branch);
-	const availableBranches = branches.filter(
-		b => !worktreeBranches.includes(b.name)
-	);
-
-	const dialogContent = (
-		<div className='fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm'>
-			<div className='bg-card rounded-lg shadow-xl max-w-4xl w-full mx-4 max-h-[85vh] overflow-hidden flex flex-col'>
-				<div className='flex items-center justify-between p-6 border-b'>
-					<div>
-						<h2 className='text-xl font-semibold text-foreground'>
-							Git Worktree 管理
-						</h2>
-						<p className='text-sm text-muted-foreground mt-1'>
-							创建和管理多个工作目录，同时操作不同分支
-						</p>
-					</div>
-					<Button variant='ghost' size='sm' onClick={onClose}>
-						<X className='w-5 h-5' />
-					</Button>
-				</div>
-
-				<div className='flex-1 overflow-y-auto p-6 space-y-6'>
-					<div className='space-y-3'>
-						<h3 className='font-semibold text-sm text-foreground'>
-							创建新 Worktree
-						</h3>
-						<div className='flex gap-2'>
-							<Select value={selectedBranch} onValueChange={handleBranchChange}>
-								<SelectTrigger className='flex-1'>
-									<SelectValue placeholder='选择分支' />
-								</SelectTrigger>
-								<SelectContent>
-									{availableBranches.map(branch => (
-										<SelectItem key={branch.name} value={branch.name}>
-											{branch.name}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<Input
-								placeholder='Worktree 名称 (自动生成)'
-								value={worktreeName}
-								onChange={e => setWorktreeName(e.target.value)}
-								className='flex-1'
-							/>
-							<Button
-								onClick={handleCreate}
-								disabled={!selectedBranch || !worktreeName}
-							>
-								<Plus className='w-4 h-4 mr-2' />
-								创建
-							</Button>
-						</div>
-					</div>
-
-					<div className='space-y-3'>
-						<h3 className='font-semibold text-sm text-foreground'>
-							现有 Worktree
-						</h3>
-						<div className='space-y-2 max-h-96 overflow-y-auto'>
-							{worktrees.map(worktree => (
-								<div
-									key={worktree.path}
-									className='flex items-start justify-between p-4 bg-muted rounded-lg border border-border'
-								>
-									<div className='flex-1 min-w-0 mr-4'>
-										<div className='flex items-center gap-2 mb-2'>
-											<span className='font-medium text-sm text-foreground'>
-												{worktree.is_main ? '🏠 主目录' : '📁 Worktree'}
-											</span>
-											{worktree.is_main && (
-												<span className='text-xs bg-accent text-primary px-2 py-0.5 rounded-full'>
-													当前
-												</span>
-											)}
-										</div>
-										<div className='text-xs text-muted-foreground space-y-1'>
-											<div className='font-mono break-all whitespace-normal'>
-												{worktree.path}
-											</div>
-											<div>
-												分支:{' '}
-												<span className='font-medium text-foreground'>
-													{worktree.branch}
-												</span>
-												{worktree.is_detached && (
-													<span className='text-warning ml-2'>
-														(分离 HEAD)
-													</span>
-												)}
-											</div>
-										</div>
-									</div>
-									<div className='flex gap-2 flex-shrink-0'>
-										{displayEditors.length > 0 && (
-											<div className='flex gap-1'>
-												{displayEditors.map(editor => {
-													const iconPath = EDITOR_ICONS[editor.id];
-													return (
-														<TooltipProvider key={editor.id}>
-															<Tooltip>
-																<TooltipTrigger asChild>
-																	<Button
-																		size='sm'
-																		variant='outline'
-																		onClick={() =>
-																			handleOpenInEditor(
-																				worktree.path,
-																				editor.id
-																			)
-																		}
-																		title={`在 ${editor.name} 中打开`}
-																	>
-																		<img
-																			src={iconPath}
-																			alt={editor.name}
-																			className='w-4 h-4'
-																		/>
-																	</Button>
-																</TooltipTrigger>
-																<TooltipContent>
-																	<p>在 {editor.name} 中打开</p>
-																</TooltipContent>
-															</Tooltip>
-														</TooltipProvider>
-													);
-												})}
-											</div>
-										)}
-										<Button
-											size='sm'
-											variant='outline'
-											onClick={() => onOpenWorktree(worktree.path)}
-											title='在文件管理器中打开'
-										>
-											<FolderOpen className='w-4 h-4' />
-										</Button>
-										{!worktree.is_main && (
-											<Button
-												size='sm'
-												variant='outline'
-												onClick={() => onRemoveWorktree(worktree.path)}
-												title='删除 Worktree'
-											>
-												<Trash2 className='w-4 h-4' />
-											</Button>
-										)}
-									</div>
-								</div>
-							))}
-							{worktrees.length === 0 && (
-								<div className='text-center text-muted-foreground text-sm py-8'>
-									暂无 Worktree
-								</div>
-							)}
-						</div>
-					</div>
-				</div>
-
-				<div className='flex justify-end p-6 border-t bg-muted'>
-					<Button variant='outline' onClick={onClose}>
-						关闭
-					</Button>
-				</div>
-			</div>
-		</div>
-	);
-
-	return createPortal(dialogContent, document.body);
+  return (
+    <dialog
+      ref={dialog}
+      className="worktree-dialog"
+      aria-labelledby="worktree-title"
+      onCancel={onClose}
+    >
+      <header className="flex items-center justify-between">
+        <h2 id="worktree-title" className="text-lg font-semibold">
+          Git Worktree 管理
+        </h2>
+        <button type="button" className="project-tool" aria-label="关闭" onClick={onClose}>
+          <X size={17} />
+        </button>
+      </header>
+      <p className="text-xs text-muted-foreground mt-1">为不同分支创建独立的工作目录。</p>
+      <form className="flex flex-wrap gap-2 my-6" onSubmit={create}>
+        <select
+          className="flex-1 min-w-36 rounded-lg bg-muted px-2 h-9 text-sm"
+          value={selectedBranch}
+          onChange={selectBranch}
+          aria-label="选择分支"
+          disabled={loading || !choices.length}
+        >
+          <option value="">{loading || choices.length ? '选择分支' : '没有可用分支'}</option>
+          {choices.map((branch) => (
+            <option key={branch.name} value={branch.name}>
+              {branch.name}
+            </option>
+          ))}
+        </select>
+        <Input
+          aria-label="Worktree 名称"
+          placeholder="Worktree 名称（自动生成）"
+          value={worktreeName}
+          onChange={(event) => setWorktreeName(event.target.value)}
+          className="min-w-40 flex-1 bg-muted border-0"
+        />
+        <Button type="submit" disabled={loading || !selectedBranch || !worktreeName}>
+          <Plus size={15} />
+          创建
+        </Button>
+      </form>
+      <h3 className="text-sm font-semibold">现有 Worktree</h3>
+      {loading && (
+        <p role="status" className="text-xs text-muted-foreground mt-2">
+          正在读取工作目录…
+        </p>
+      )}
+      {!loading && !worktrees.length && (
+        <p className="text-sm text-muted-foreground py-8 text-center">暂无 Worktree</p>
+      )}
+      <ul className="divide-y divide-border/60">
+        {worktrees.map((tree) => (
+          <li key={tree.path} className="flex items-center justify-between gap-3 flex-wrap py-3">
+            <div className="flex-1 min-w-36">
+              <div className="flex gap-2 items-center text-sm">
+                <GitBranch size={14} className="shrink-0 text-muted-foreground" />
+                <span className="break-all">{tree.branch || 'HEAD'}</span>
+                {tree.is_main && <span className="text-xs text-primary whitespace-nowrap">主目录</span>}
+                {tree.is_detached && (
+                  <span className="text-xs text-warning whitespace-nowrap">分离 HEAD</span>
+                )}
+              </div>
+              <p className="mt-1 text-xs font-mono text-muted-foreground break-all">{tree.path}</p>
+            </div>
+            <div className="flex gap-1 ml-auto">
+              {editors.map((editor) => (
+                <button
+                  className="project-tool"
+                  type="button"
+                  key={editor.id}
+                  onClick={() => openEditor(tree.path, editor.id)}
+                  aria-label={`在 ${editor.name} 中打开`}
+                  title={`在 ${editor.name} 中打开`}
+                >
+                  <img src={EDITOR_ICONS[editor.id]} alt="" className="w-4 h-4" />
+                </button>
+              ))}
+              <button
+                type="button"
+                className="project-tool"
+                onClick={() => onOpenWorktree(tree.path)}
+                aria-label="在文件管理器中打开"
+                title="在文件管理器中打开"
+              >
+                <FolderOpen size={16} />
+              </button>
+              {!tree.is_main && (
+                <button
+                  type="button"
+                  className="project-tool remove"
+                  onClick={() => onRemoveWorktree(tree.path)}
+                  aria-label="删除 Worktree"
+                  title="删除 Worktree"
+                >
+                  <Trash2 size={16} />
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </dialog>
+  );
 }
-
-export default GitWorktreeDialog;

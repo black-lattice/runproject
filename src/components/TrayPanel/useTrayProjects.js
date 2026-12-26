@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { useAppStore } from '@/store/useAppStore';
 import { createRunRefresh } from '@/utils/scriptRuns';
 
 // Read only: the tray must not initialize or overwrite the main window's data.
@@ -9,8 +10,11 @@ export default function useTrayProjects() {
   const syncRef = useRef(null);
   useEffect(() => {
     if (!isTauri()) {
-      setSnapshot({ data: null, loading: false, error: '请在桌面应用中查看项目' });
-      return;
+      const update = ({ workspaces, commandTags }) => {
+        setSnapshot({ data: { workspaces, commandTags }, loading: false, error: null });
+      };
+      update(useAppStore.getState());
+      return useAppStore.subscribe(update);
     }
     let disposed = false;
     let unlisten;

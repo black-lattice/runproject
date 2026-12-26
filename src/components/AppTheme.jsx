@@ -8,6 +8,8 @@ import {
 import { ConfigProvider, theme } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import {
+  ACCENT_STORAGE_KEY,
+  normalizeAccent,
   APPEARANCE_STORAGE_KEY,
   normalizeAppearance,
   readAppearance,
@@ -24,7 +26,7 @@ function readTheme(isDark) {
   return {
     algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
     // Ant defaults these solid primary controls to light text. Our dark palette
-    // uses a light blue primary surface, whose matching foreground is dark.
+    // uses a light primary surface, whose matching foreground is dark.
     components: {
       Radio: { buttonSolidCheckedColor: color("primary-foreground") },
       Button: { primaryColor: color("primary-foreground") },
@@ -68,27 +70,46 @@ export default function AppTheme({ children }) {
       return "system";
     }
   });
+  const [accent, setStoredAccent] = useState(() => {
+    try {
+      return normalizeAccent(window.localStorage.getItem(ACCENT_STORAGE_KEY));
+    } catch {
+      return "blue";
+    }
+  });
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
   const [saveError, setSaveError] = useState("");
   const [appTheme, setAppTheme] = useState({});
   const isDark = isDarkAppearance(preference, systemDark);
-  const setPreference = useCallback((value) => {
-    const next = normalizeAppearance(value);
-    setStoredPreference(next);
+  const save = useCallback((key, next) => {
     try {
-      window.localStorage.setItem(APPEARANCE_STORAGE_KEY, next);
+      window.localStorage.setItem(key, next);
       setSaveError("");
     } catch {
       setSaveError("本次外观已生效，但无法保存到本机。重新打开后会恢复上次保存的外观。");
     }
   }, []);
+  const setPreference = value => {
+    const next = normalizeAppearance(value);
+    setStoredPreference(next);
+    save(APPEARANCE_STORAGE_KEY, next);
+  };
+  const setAccent = value => {
+    const next = normalizeAccent(value);
+    setStoredAccent(next);
+    save(ACCENT_STORAGE_KEY, next);
+  };
   useLayoutEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const syncSystem = () => setSystemDark(media.matches);
     const syncStorage = (event) => {
       if (event.storageArea && event.storageArea !== window.localStorage) return;
+      if (event.key === ACCENT_STORAGE_KEY || event.key === null) {
+        setStoredAccent(normalizeAccent(event.newValue));
+        setSaveError("");
+      }
       if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) {
         setStoredPreference(normalizeAppearance(event.newValue));
         setSaveError("");
@@ -104,11 +125,12 @@ export default function AppTheme({ children }) {
   }, []);
   useLayoutEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);
+    document.documentElement.dataset.accent = accent;
     setAppTheme(readTheme(isDark));
-  }, [isDark]);
+  }, [isDark, accent]);
   return (
     <AppearanceContext.Provider
-      value={{ preference, isDark, setPreference, saveError }}
+      value={{ preference, isDark, setPreference, accent, setAccent, saveError }}
     >
       <ConfigProvider locale={zhCN} theme={appTheme}>
         {children}

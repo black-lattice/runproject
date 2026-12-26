@@ -1,81 +1,120 @@
-import { useEffect, useRef } from 'react';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { NavLink } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { PanelLeft, PanelTop } from 'lucide-react';
+import { isTauri } from '@tauri-apps/api/core';
 import { PAGE_CONFIGS } from '../config/routes';
-import AppLogo from './AppLogo';
+import { useSidebar } from '../hooks/useSidebar';
+import { listen } from '@tauri-apps/api/event';
+import { useAppStore } from '../store/useAppStore';
+import { toast } from '../hooks/use-toast';
+import TrayPanel from './TrayPanel';
 
-/**
- * 自定义标题栏组件
- * 功能：
- * 1. 提供窗口拖拽功能
- * 2. 预留 macOS 原生控制按钮区域（红/黄/绿按钮）
- * 3. 包含 TabBar 组件作为标题栏内容
- */
-function TitleBar({ children }) {
-	const titleBarRef = useRef(null);
-	const SettingsIcon = PAGE_CONFIGS.settings.icon;
+const SettingsIcon = PAGE_CONFIGS.settings.icon;
+const macOverlay = isTauri() && /Mac/.test(navigator.platform);
 
-	useEffect(() => {
-		const handleMouseDown = async e => {
-			if (e.button !== 0) return;
+export default function TitleBar({ children }) {
+  const { open, toggle, closeDrawer } = useSidebar();
+  const { pathname } = useLocation();
+  const [trayOpen, setTrayOpen] = useState(false);
+  const trayRef = useRef(null);
+  const triggerRef = useRef(null);
+  const navigate = useNavigate();
+  const openProject = useCallback(
+    (path) => {
+      setTrayOpen(false);
+      const state = useAppStore.getState();
+      const target = state.workspaces
+        .flatMap((workspace) => workspace.projects)
+        .find((project) => project.path === path);
+      if (target) state.setSelectedProject(target);
+      else toast({ title: '此项目已不在工作区中', variant: 'destructive' });
+      navigate(PAGE_CONFIGS.projects.path);
+    },
+    [navigate],
+  );
 
-			// 菜单和表单控件保留原生点击行为，不触发窗口拖动。
-			const interactiveTarget = e.target.closest(
-				'button, a, input, textarea, select, [role="button"], [role="menuitem"], .ant-menu-item',
-			);
-			const dragRegion = e.target.closest('[data-tauri-drag-region]');
-			if (dragRegion && !interactiveTarget) {
-				const window = getCurrentWindow();
-				await window.startDragging();
-			}
-		};
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten;
+    listen(
+      'tray-open-project',
+      ({ payload }) => {
+        if (!disposed) openProject(payload);
+      },
+      { target: 'main' },
+    )
+      .then((off) => {
+        if (disposed) off();
+        else unlisten = off;
+      })
+      .catch((error) => console.warn('监听托盘项目跳转失败', error));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [openProject]);
 
-		const titleBar = titleBarRef.current;
-		if (titleBar) {
-			titleBar.addEventListener('mousedown', handleMouseDown);
-		}
+  const closeTray = () => {
+    setTrayOpen(false);
+    triggerRef.current?.focus();
+  };
 
-		return () => {
-			if (titleBar) {
-				titleBar.removeEventListener('mousedown', handleMouseDown);
-			}
-		};
-	}, []);
+  useEffect(() => setTrayOpen(false), [pathname]);
+  useEffect(() => {
+    if (!trayOpen) return;
+    const dismiss = (event) => {
+      if (!trayRef.current?.contains(event.target)) setTrayOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [trayOpen]);
 
-	return (
-		<div
-			ref={titleBarRef}
-			className='app-titlebar flex items-center h-[36px] flex-shrink-0 select-none overflow-hidden border-b'>
-			{/* macOS 原生控制按钮区域（红/黄/绿按钮）- Overlay 模式下原生按钮已存在 */}
-			<div
-				className='app-titlebar-surface w-20 h-full flex-shrink-0'
-				data-tauri-drag-region
-			/>
-
-			<div
-				className='app-titlebar-surface h-full flex items-center pr-2'
-				data-tauri-drag-region>
-				<AppLogo className='block h-5 w-5 flex-shrink-0' />
-			</div>
-
-			{/* 标题栏内容区域（包含 TabBar）- 宽度根据内容自动撑大 */}
-			<div
-				className='app-titlebar-content min-w-0 flex-1 overflow-hidden'
-				data-tauri-drag-region>
-				{children}
-			</div>
-
-			<NavLink
-				to={PAGE_CONFIGS.settings.path}
-				aria-label='设置'
-				title='设置'
-				className={({ isActive }) =>
-					`mx-2 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isActive ? 'bg-accent text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
-				}>
-				<SettingsIcon className='text-base' />
-			</NavLink>
-		</div>
-	);
+  return (
+    <header className={`app-titlebar${macOverlay ? ' mac-overlay' : ''}`} data-tauri-drag-region>
+      {pathname !== PAGE_CONFIGS.terminal.path && (
+        <button
+          className="app-tool"
+          title="显示或隐藏侧栏"
+          aria-label="显示或隐藏侧栏"
+          aria-expanded={open}
+          onClick={toggle}
+        >
+          <PanelLeft size={18} />
+        </button>
+      )}
+      {children}
+      <div className="app-tools" data-tauri-drag-region>
+        <div ref={trayRef}>
+          <button
+            ref={triggerRef}
+            className="app-tool app-tray-button"
+            aria-label="托盘"
+            title="托盘"
+            aria-expanded={trayOpen}
+            aria-haspopup="dialog"
+            onClick={() => {
+              closeDrawer();
+              setTrayOpen(!trayOpen);
+            }}
+          >
+            <PanelTop size={18} />
+            <span>托盘</span>
+          </button>
+          {trayOpen && (
+            <div className="app-tray-popup" role="dialog" aria-label="托盘">
+              <TrayPanel onClose={closeTray} onOpenProject={openProject} />
+            </div>
+          )}
+        </div>
+        <NavLink className="app-tool" to={PAGE_CONFIGS.settings.path} aria-label="设置" title="设置">
+          <SettingsIcon size={18} />
+        </NavLink>
+      </div>
+    </header>
+  );
 }
-
-export default TitleBar;

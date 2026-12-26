@@ -5,7 +5,8 @@ const timestamp = value => {
   const parsed = typeof value === 'number' ? value : Date.parse(value);
   return Number.isFinite(parsed) ? parsed : 0;
 };
-const completedTime = task => Math.max(timestamp(task.completedAt),
+// 撤销一次恢复操作也会写入状态变更日志。以原有完成时间为准，旧记录再回退到日志。
+export const completedTime = task => timestamp(task.completedAt) || Math.max(0,
   ...(task.activity || []).filter(item => item.message?.split('；').includes('状态改为已完成'))
     .map(item => timestamp(item.at)));
 

@@ -9,6 +9,8 @@ import CommandPalette from '@/components/CommandPalette';
 import { useToast } from '@/hooks/use-toast';
 import ProjectTerminalDock from '@/components/Terminal/ProjectTerminalDock';
 import { openProjectTerminal } from '@/store/useTerminalPanelStore';
+import './project.css';
+
 function ProjectPage() {
 	const {
 		workspaces,
@@ -82,7 +84,7 @@ function ProjectPage() {
 
 	useEffect(() => {
 		const handleKeyPress = event => {
-			if (event.defaultPrevented || event.target?.closest?.('.xterm')) return;
+			if (event.defaultPrevented || event.target?.closest?.('.xterm, .tray-panel')) return;
 			if (
 				(event.ctrlKey || event.metaKey) &&
 				event.shiftKey &&
@@ -600,7 +602,7 @@ function ProjectPage() {
 					onRemoveWorkspace={removeWorkspace}
 					onRemoveProject={removeProject}
 					onProjectSelect={setSelectedProject}
-					onExecuteCommand={executeProjectCommand}
+					runningCommands={runningCommands}
 					collapsedWorkspaces={collapsedWorkspaces}
 					onToggleCollapse={toggleWorkspaceCollapse}
 					workspaceTags={workspaceTags}

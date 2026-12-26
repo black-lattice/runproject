@@ -2,7 +2,6 @@ import { projectPreference } from "@/utils/projectModel";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { persistProjectPreferences } from "@/store/dataSync";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Info } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAppStore } from "@/store/useAppStore";
@@ -352,38 +351,12 @@ function ProjectDetails({
     getPreferredNodeVersion,
   ]);
 
-  if (!project) {
+  if (!project?.name || !project?.path) {
     return (
-      <div className="flex items-center justify-center h-full p-6 bg-destructive/10">
-        <Card className="w-full max-w-md border-destructive/25 shadow-lg">
-          <CardHeader>
-            <CardTitle className="text-destructive flex items-center gap-2">
-              <Info className="w-5 h-5" /> 项目数据错误
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-destructive">项目对象为空或未定义</p>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  if (!project.name || !project.path) {
-    return (
-      <div className="flex items-center justify-center h-full p-6 bg-destructive/10">
-        <Card className="w-full max-w-md border-destructive/25 shadow-lg">
-          <CardHeader>
-            <CardTitle className="text-destructive flex items-center gap-2">
-              <Info className="w-5 h-5" /> 项目数据不完整
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-destructive">
-              项目缺少必要属性 (name: {project.name}, path: {project.path})
-            </p>
-          </CardContent>
-        </Card>
+      <div role="alert" className="project-welcome">
+        <Info className="text-destructive" />
+        <h2>项目数据不完整</h2>
+        <p>缺少项目名称或路径，请尝试刷新工作区。</p>
       </div>
     );
   }
@@ -514,7 +487,7 @@ function ProjectDetails({
 
       toast({
         title: "刷新成功",
-        description: `已刷新项目 ${refreshedProject.name} 的 package.json 信息`,
+        description: `已刷新项目 ${refreshedProject.name} 的信息`,
       });
     } catch (error) {
       console.error("刷新项目详情失败:", error);
@@ -530,75 +503,59 @@ function ProjectDetails({
 
   if (hasError) {
     return (
-      <div className="p-6 h-full flex items-center justify-center bg-muted">
-        <Card className="w-full max-w-lg border-destructive/25 shadow-lg">
-          <CardHeader>
-            <CardTitle className="text-destructive flex items-center gap-2">
-              <Info className="w-5 h-5" /> 组件渲染错误
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-muted-foreground">
-              项目详情组件渲染时发生错误：
-            </p>
-            <pre className="text-destructive text-xs bg-destructive/10 p-4 rounded-lg overflow-auto border border-destructive/25 font-mono">
-              {errorInfo && errorInfo.toString()}
-            </pre>
-            <Button
-              onClick={() => {
-                setHasError(false);
-                setErrorInfo(null);
-              }}
-              variant="destructive"
-              className="w-full"
-            >
-              重试
-            </Button>
-          </CardContent>
-        </Card>
+      <div role="alert" className="project-welcome">
+        <Info className="text-destructive" />
+        <h2>无法显示项目详情</h2>
+        <p className="break-all">{errorInfo?.toString()}</p>
+        <Button
+          onClick={() => {
+            setHasError(false);
+            setErrorInfo(null);
+          }}
+        >
+          重试
+        </Button>
       </div>
     );
   }
 
   return (
-    <div className="project-main p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
-        <ProjectInfoCard
-          project={project}
-          showDebugInfo={showDebugInfo}
-          onToggleDebugInfo={() => setShowDebugInfo(!showDebugInfo)}
-          branches={branches}
-          currentBranch={currentBranch}
-          isLoadingBranches={isLoadingBranches}
-          onSwitchBranch={handleSwitchBranch}
-          onRefreshBranches={() => loadGitBranches({ forceRefresh: true })}
-          selectedNodeVersion={selectedNodeVersion}
-          installedVersions={installedVersions}
-          isLoadingVersions={isLoadingVersions}
-          onVersionChange={saveNodeVersionPreference}
-          onInstallNode={handleInstallNode}
-          isNodeInstalled={isNodeInstalled}
-          selectedEditor={selectedEditor}
-          availableEditors={availableEditors}
-          isLoadingEditors={isLoadingEditors}
-          onEditorChange={saveEditorPreference}
-          onRefreshEditors={loadAvailableEditors}
-          onRefreshProjectInfo={handleRefreshProjectInfo}
-          isRefreshingProjectInfo={isRefreshingProjectInfo}
-        />
+    <>
+      <ProjectInfoCard
+        key={`info:${project.path}`}
+        project={project}
+        showDebugInfo={showDebugInfo}
+        onToggleDebugInfo={() => setShowDebugInfo(!showDebugInfo)}
+        branches={branches}
+        currentBranch={currentBranch}
+        isLoadingBranches={isLoadingBranches}
+        onSwitchBranch={handleSwitchBranch}
+        selectedNodeVersion={selectedNodeVersion}
+        installedVersions={installedVersions}
+        isLoadingVersions={isLoadingVersions}
+        onVersionChange={saveNodeVersionPreference}
+        onInstallNode={handleInstallNode}
+        isNodeInstalled={isNodeInstalled}
+        selectedEditor={selectedEditor}
+        availableEditors={availableEditors}
+        isLoadingEditors={isLoadingEditors}
+        onEditorChange={saveEditorPreference}
+        onRefreshEditors={loadAvailableEditors}
+        onRefreshProjectInfo={handleRefreshProjectInfo}
+        isRefreshingProjectInfo={isRefreshingProjectInfo}
+      />
 
-        <CommandList
-          key={project.path}
-          project={project}
-          runningCommands={runningCommands}
-          commands={sortedCommands}
-          onExecuteCommand={onExecuteCommand}
-          onStopCommand={onStopCommand}
-          commandTags={commandTags}
-          onSetCommandTags={setCommandTags}
-        />
-      </div>
-    </div>
+      <CommandList
+        key={`scripts:${project.path}`}
+        project={project}
+        runningCommands={runningCommands}
+        commands={sortedCommands}
+        onExecuteCommand={onExecuteCommand}
+        onStopCommand={onStopCommand}
+        commandTags={commandTags}
+        onSetCommandTags={setCommandTags}
+      />
+    </>
   );
 }
 
