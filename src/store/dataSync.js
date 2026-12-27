@@ -5,6 +5,7 @@ import { useAppStore } from "./useAppStore";
 import { createSyncedData } from "../utils/syncedData";
 import { applyTaskRecurrence } from "../utils/taskRecurrence";
 import { appendTaskActivity } from "../utils/taskExtras";
+import { updateProjectPreference } from "../utils/projectModel";
 import { equalData } from "../utils/mergeData";
 import { toast } from "@/hooks/use-toast";
 
@@ -135,9 +136,17 @@ const projectData = createSyncedData({
     invoke("save_project_data", { data, base, initialize }),
   onError: error,
 });
-export function persistProjectPreferences(preferences) {
-  projectData.update((data) => ({ ...data, preferences }));
+export function useProjectPreferences() {
+  return useSyncExternalStore(projectData.subscribe, projectData.getSnapshot)
+    .data.preferences ?? {};
 }
+export function persistProjectPreference(project, field, value) {
+  projectData.update((data) => ({
+    ...data,
+    preferences: updateProjectPreference(project, data.preferences ?? {}, field, value),
+  }));
+}
+export const flushProjectData = projectData.flush;
 
 let productivityStarted = false;
 export function startProductivitySync() {

@@ -1,5 +1,45 @@
 use super::*;
 
+pub(crate) struct ProjectScript {
+    context: runtime::ProjectRuntime,
+    command: Value,
+}
+
+impl ProjectScript {
+    fn build<T>(
+        &self,
+        builder: fn(&str, &str, Option<&str>, &runtime::Executables) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let version = self.context.version.as_deref();
+        if let (Some("mise"), Some(mise)) = (version, self.context.tools.mise.as_deref()) {
+            runtime::check_mise(
+                mise,
+                Path::new(
+                    self.context.project["path"]
+                        .as_str()
+                        .ok_or("项目路径无效")?,
+                ),
+            )?;
+        }
+        builder(
+            self.context.manager()?,
+            self.command["name"].as_str().ok_or("脚本名称无效")?,
+            version,
+            &self.context.tools,
+        )
+    }
+
+    pub(crate) fn for_kitty(self) -> Result<(Value, Value, String), String> {
+        let line = self.build(runtime::script_command)?;
+        Ok((self.context.project, self.command, line))
+    }
+
+    pub(super) fn for_terminal(self) -> Result<(Value, Value, CommandBuilder), String> {
+        let cmd = self.build(runtime::pty_command)?;
+        Ok((self.context.project, self.command, cmd))
+    }
+}
+
 impl ScriptRunner {
     pub(super) fn operation_lock(
         &self,
@@ -17,59 +57,21 @@ impl ScriptRunner {
         Ok(lock)
     }
 
-    fn prepare_start(
-        &self,
+    pub(crate) fn prepare_start(
         database: &Path,
         project_path: &str,
         script: &str,
-    ) -> Result<(Value, Value, String), String> {
+    ) -> Result<ProjectScript, String> {
         let path =
             std::fs::canonicalize(project_path).map_err(|e| format!("项目路径不可用: {e}"))?;
-        let db = storage::open_database_path(database)?;
-        let data = storage::read_projects(&db)?["data"].clone();
-        let mut project = None;
-        for w in data["workspaces"].as_array().into_iter().flatten() {
-            for p in w["projects"].as_array().into_iter().flatten() {
-                if p["path"]
-                    .as_str()
-                    .is_some_and(|p| std::fs::canonicalize(p).is_ok_and(|p| p == path))
-                {
-                    project = Some(p.clone());
-                    break;
-                }
-            }
-        }
-        let mut project =
-            project.ok_or("项目未添加到工作区，请先 add_workspace 或 refresh_workspace")?;
-        // Validate against today's package.json, not a possibly stale script cache.
-        let package: Value = serde_json::from_str(
-            &std::fs::read_to_string(path.join("package.json")).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
+        let context = runtime::ProjectRuntime::load(database, &path)?
+            .ok_or("项目未添加到工作区，请先 add_workspace 或 refresh_workspace")?;
+        let package = context.package.as_ref().map_err(Clone::clone)?;
         let script_body = package["scripts"][script]
             .as_str()
             .ok_or("package.json 中不存在该脚本，请刷新项目后重试")?;
         let command = json!({"name":script,"script":script_body});
-        let canonical = path.to_string_lossy().to_string();
-        let preference_key = format!(
-            "{}_{}",
-            project["name"].as_str().unwrap_or(""),
-            project["path"].as_str().unwrap_or("")
-        );
-        let version = data["preferences"][&preference_key]["nodeVersion"]
-            .as_str()
-            .or_else(|| {
-                data["preferences"][format!(
-                    "{}_{}",
-                    package["name"].as_str().unwrap_or(""),
-                    project["path"].as_str().unwrap_or("")
-                )]["nodeVersion"]
-                    .as_str()
-            })
-            .or(project["nodeVersion"].as_str());
-        let command_line = build_command(&project, script, version)?;
-        project["path"] = json!(canonical);
-        Ok((project, command, command_line))
+        Ok(ProjectScript { context, command })
     }
 
     pub fn start(
@@ -84,7 +86,7 @@ impl ScriptRunner {
         let path = path.to_string_lossy().to_string();
         let lock = self.operation_lock(&path, script)?;
         let _operation = lock.lock().map_err(|e| e.to_string())?;
-        let (project, command, command_line) = self.prepare_start(database, &path, script)?;
+        let request = Self::prepare_start(database, &path, script)?;
         if let Some(run) = self
             .list(Some(&path), true)?
             .into_iter()
@@ -92,7 +94,8 @@ impl ScriptRunner {
         {
             return Ok(run);
         }
-        let run = self.launch(project, command, command_line, emit)?;
+        let (project, command, program) = request.for_terminal()?;
+        let run = self.launch(project, command, program, emit)?;
         crate::command_usage::record(database, &run);
         Ok(run)
     }
@@ -123,8 +126,8 @@ impl ScriptRunner {
             self.publish_run(id);
             return Ok(run);
         }
-        let prepared = self
-            .prepare_start(database, path, script)
+        let prepared = Self::prepare_start(database, path, script)
+            .and_then(ProjectScript::for_terminal)
             .map_err(|error| {
                 entry.lock().unwrap().info.error = Some(error.clone());
                 self.publish_run(id);

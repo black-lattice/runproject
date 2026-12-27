@@ -18,12 +18,12 @@ function ProjectInfoCard({
   currentBranch,
   isLoadingBranches,
   onSwitchBranch,
-  selectedNodeVersion,
+  runtime,
+  onManagerChange,
   installedVersions,
   isLoadingVersions,
   onVersionChange,
   onInstallNode,
-  isNodeInstalled,
   selectedEditor,
   availableEditors,
   isLoadingEditors,
@@ -195,22 +195,27 @@ function ProjectInfoCard({
           onOpenWorktreeDialog={handleOpenWorktreeDialog}
         />
 
-        {(!project.projectType || project.projectType === "node") && (
+        {runtime && (
           <>
             <NodeVersionSelector
-              project={project}
-              selectedNodeVersion={selectedNodeVersion}
+              runtime={runtime}
               installedVersions={installedVersions}
               isLoadingVersions={isLoadingVersions}
               onVersionChange={onVersionChange}
               onInstallNode={onInstallNode}
-              isNodeInstalled={isNodeInstalled}
             />
 
-            <PackageManagerBadge project={project} />
+            <PackageManagerBadge runtime={runtime} onChange={onManagerChange} />
           </>
         )}
       </div>
+      {(runtime?.missingMise || runtime?.missingBun) && (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {runtime.missingMise
+            ? "未检测到 mise，请安装后刷新项目，或切换运行环境。"
+            : "未检测到 Bun，请安装后刷新项目，或切换包管理器。"}
+        </p>
+      )}
       {project.metadataError && (
         <p role="alert" className="mt-3 text-xs text-destructive">
           {project.metadataError}
@@ -219,6 +224,7 @@ function ProjectInfoCard({
       {showDebugInfo && (
         <DebugInfoPanel
           project={project}
+          runtime={runtime}
           sortedCommands={project.commands || []}
         />
       )}

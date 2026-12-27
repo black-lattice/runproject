@@ -1,10 +1,22 @@
 import { Package } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { packageManagers } from '@/utils/projectRuntime';
 
-export default function PackageManagerBadge({ project }) {
+export default function PackageManagerBadge({ runtime, onChange }) {
+  const { managerChoice, detectedManager, packageManager } = runtime;
+  const title = managerChoice === 'auto' ? `自动检测 · ${packageManager}` : `包管理器 · ${packageManager}`;
   return (
-    <span className="env-choice" title="包管理器">
-      <Package size={14} />
-      {project.packageManager || project.package_manager || 'npm'}
-    </span>
+    <Select value={managerChoice} onValueChange={onChange}>
+      <SelectTrigger className="env-choice" aria-label="选择包管理器" title={title}>
+        <Package size={14} />
+        <SelectValue>{packageManager}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="auto">自动 · {detectedManager}</SelectItem>
+        {packageManagers.map(manager => (
+          <SelectItem key={manager} value={manager}>{manager}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

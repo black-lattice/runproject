@@ -72,7 +72,7 @@ RUNPROJECT_MCP_TOKEN = "从应用连接配置取得的令牌"
 
 `reminder` 使用本机时间 `YYYY-MM-DDTHH:mm`，空字符串取消。提醒显示于应用内通知，需应用前端运行；应用完全退出后不会发送系统通知，重新打开时检查已到期提醒。三个布尔字段分别表示重要、紧急和置顶，重要与紧急独立控制四象限。MCP 对任务的修改会记录在任务动态中。
 
-`set_project_tags` 的 target 为 `workspace`、`project` 或 `command`；path 为对应的绝对路径，脚本使用 `项目路径::脚本名`。脚本通过 npm/pnpm/yarn run 执行，使用项目已保存的 Node 版本偏好。执行前会验证项目属于已登记工作区、脚本存在于当前 package.json；脚本本身可能修改文件或启动服务。
+`set_project_tags` 的 target 为 `workspace`、`project` 或 `command`，path 为对应的绝对路径，脚本使用 `项目路径::脚本名`。脚本与项目页共用运行设置，支持 npm、pnpm、Yarn 和 Bun。选择 mise 后通过 `mise exec` 加载项目环境。执行前会验证项目属于已登记工作区，且脚本存在于当前 `package.json`。脚本本身可能修改文件或启动服务。
 
 示例对话：
 

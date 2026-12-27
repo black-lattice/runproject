@@ -3,81 +3,56 @@ use crate::modules::kitty::connection::{
 };
 use crate::modules::kitty::core::{get_current_timestamp, KittyTab, TabStatus, PROCESS_MANAGER};
 use crate::modules::kitty::tabs::{create_kitty_tab, register_kitty_tab};
-use crate::modules::nvm_manager;
+use crate::modules::{runtime, script_runner::ScriptRunner};
+use tauri::AppHandle;
 
-// 生成包管理器特定的命令前缀
-fn get_package_manager_prefix(package_manager: &str, command: &str) -> String {
-    // 分析命令类型，生成合适的包管理器前缀
-    let cmd_lower = command.to_lowercase();
-
-    // 如果命令已经包含了包管理器命令，不添加前缀
-    if cmd_lower.starts_with("npm ")
-        || cmd_lower.starts_with("yarn ")
-        || cmd_lower.starts_with("pnpm ")
-    {
-        return String::new();
-    }
-
-    // 根据命令类型选择合适的包管理器前缀
-    match package_manager {
-        "yarn" => {
-            if cmd_lower.starts_with("install")
-                || cmd_lower.starts_with("add")
-                || cmd_lower.starts_with("remove")
-            {
-                "yarn ".to_string()
-            } else {
-                "yarn run ".to_string()
-            }
-        }
-        "pnpm" => {
-            if cmd_lower.starts_with("install")
-                || cmd_lower.starts_with("add")
-                || cmd_lower.starts_with("remove")
-            {
-                "pnpm ".to_string()
-            } else {
-                "pnpm run ".to_string()
-            }
-        }
-        "npm" => {
-            // npm 总是需要 run 前缀来执行 scripts
-            "npm run ".to_string()
-        }
-        _ => {
-            // 默认使用 npm
-            "npm run ".to_string()
-        }
-    }
-}
-
-// 构建完整的执行命令
 pub fn build_execution_command(
     command: &str,
     node_version: Option<&str>,
     package_manager: &str,
 ) -> Result<String, String> {
-    let pm_prefix = get_package_manager_prefix(package_manager, command);
-    let mut final_command = format!("{}{}", pm_prefix, command);
+    runtime::script_command(
+        package_manager,
+        command,
+        node_version,
+        &runtime::Executables::discover(),
+    )
+}
 
-    if let Some(version) = node_version {
-        final_command = nvm_manager::wrap_command_with_node(version, &final_command)?;
-    }
-
-    Ok(final_command)
+async fn prepare_script(
+    app: &AppHandle,
+    cwd: &str,
+    command: &str,
+) -> Result<(String, String), String> {
+    let database = crate::storage::database_path(app)?;
+    let path = cwd.to_owned();
+    let name = command.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (project, _, script) =
+            ScriptRunner::prepare_start(&database, &path, &name)?.for_kitty()?;
+        Ok((
+            project["packageManager"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            script,
+        ))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // 在kitty终端中执行命令（传统方式）
 #[tauri::command]
-pub fn execute_command_in_kitty(
+pub async fn execute_command_in_kitty(
+    app: AppHandle,
     command_id: String,
     working_dir: String,
     command: String,
-    node_version: Option<String>,
     project_name: String,
     command_name: String,
-    package_manager: String,
 ) -> Result<serde_json::Value, String> {
+    let (package_manager, final_command) = prepare_script(&app, &working_dir, &command).await?;
     let mut result_output = String::new();
 
     // 显示执行的详细信息
@@ -87,16 +62,11 @@ pub fn execute_command_in_kitty(
     result_output.push_str(&format!("🚀 命令名称: {}\n", command_name));
     result_output.push_str(&format!("📦 包管理器: {}\n", package_manager));
 
-    // 构建完整的执行命令
-    let final_command =
-        build_execution_command(&command, node_version.as_deref(), &package_manager)?;
-
     result_output.push_str(&format!("📝 完整命令: {}\n", final_command));
 
     // 添加调试日志
     eprintln!("[DEBUG] 构建的执行命令: {}", final_command);
     eprintln!("[DEBUG] 原始命令: {}", command);
-    eprintln!("[DEBUG] Node版本: {:?}", node_version);
     eprintln!("[DEBUG] 包管理器: {}", package_manager);
 
     let socket_path = get_socket_path(
@@ -106,21 +76,23 @@ pub fn execute_command_in_kitty(
     result_output.push_str(&format!("🔌 控制socket: {}\n", socket_path));
 
     // 使用kitty终端执行命令，开启远程控制功能
-    let kitty_command = format!(
-        "kitty --title '{} - {}' --listen-on '{}' --config NONE --directory '{}' --hold bash -c '{}'",
-        project_name,
-        command_name,
-        socket_path,
-        working_dir,
-        final_command.replace("'", "'\\''") // 转义单引号
-    );
-
     result_output.push_str("\n🖥️ 正在使用kitty终端执行...\n");
-
-    // 使用spawn()而不是output()来避免等待kitty进程完成
-    match std::process::Command::new("bash")
-        .arg("-c")
-        .arg(&kitty_command)
+    let title = format!("{project_name} - {command_name}");
+    match std::process::Command::new("kitty")
+        .args([
+            "--title",
+            &title,
+            "--listen-on",
+            &socket_path,
+            "--config",
+            "NONE",
+            "--directory",
+            &working_dir,
+            "--hold",
+            "bash",
+            "-lc",
+            &final_command,
+        ])
         .spawn()
     {
         Ok(child) => {
@@ -157,15 +129,15 @@ pub fn execute_command_in_kitty(
 
 // 使用kitty远程控制执行命令
 #[tauri::command]
-pub fn execute_command_with_kitten(
+pub async fn execute_command_with_kitten(
+    app: AppHandle,
     command_id: String,
     working_dir: String,
     command: String,
-    node_version: Option<String>,
     project_name: String,
     command_name: String,
-    package_manager: String,
 ) -> Result<serde_json::Value, String> {
+    let (package_manager, final_command) = prepare_script(&app, &working_dir, &command).await?;
     let mut result_output = String::new();
 
     // 显示执行的详细信息
@@ -174,10 +146,6 @@ pub fn execute_command_with_kitten(
     result_output.push_str(&format!("🔧 原始命令: {}\n", command));
     result_output.push_str(&format!("🚀 命令名称: {}\n", command_name));
     result_output.push_str(&format!("📦 包管理器: {}\n", package_manager));
-
-    // 构建完整的执行命令
-    let final_command =
-        build_execution_command(&command, node_version.as_deref(), &package_manager)?;
 
     result_output.push_str(&format!("📝 完整命令: {}\n", final_command));
 

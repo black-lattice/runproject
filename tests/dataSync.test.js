@@ -126,3 +126,38 @@ test("browser quota failure keeps edits visible and retry persists the combined 
   blocked=false;await sync.refresh();
   assert.equal(sync.getSnapshot().status,'local');assert.equal(persisted.lists[0][0],'保留的新清单');
 });
+
+test("launch waits for changes to both package manager and runtime to reach storage", async () => {
+  const gate = deferred();
+  let database = { preferences: {} };
+  const sync = createSyncedData({
+    initial: database,
+    read: async () => ({ initialized: true, data: database }),
+    write: async (data) => {
+      await gate.promise;
+      database = data;
+      return data;
+    },
+  });
+  sync.start();
+  await sync.flush();
+  sync.update({ preferences: { packageManager: "bun" } });
+  await tick();
+  sync.update({ preferences: { packageManager: "bun", nodeVersion: "mise" } });
+  const launch = sync.flush().then(() => database.preferences);
+  await tick();
+  gate.resolve();
+  assert.deepEqual(await launch, { packageManager: "bun", nodeVersion: "mise" });
+});
+
+test("launch reports a failed preference write instead of running with outdated tools", async () => {
+  const sync = createSyncedData({
+    initial: {},
+    read: async () => ({ initialized: true, data: {} }),
+    write: async () => { throw new Error("storage offline"); },
+  });
+  sync.start();
+  await sync.flush();
+  sync.update({ preferences: { packageManager: "bun" } });
+  await assert.rejects(sync.flush(), /storage offline/);
+});

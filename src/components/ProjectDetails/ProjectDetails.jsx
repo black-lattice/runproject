@@ -1,6 +1,7 @@
 import { projectPreference } from "@/utils/projectModel";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { persistProjectPreferences } from "@/store/dataSync";
+import { persistProjectPreference, useProjectPreferences } from "@/store/dataSync";
+import { resolveProjectRuntime } from "@/utils/projectRuntime";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Info } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -22,7 +23,7 @@ function ProjectDetails({
   onGetInstalledVersions,
 }) {
   const [showDebugInfo, setShowDebugInfo] = useState(false);
-  const [selectedNodeVersion, setSelectedNodeVersion] = useState("system");
+  const [detected, setDetected] = useState(null);
   const [installedVersions, setInstalledVersions] = useState([]);
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -31,13 +32,13 @@ function ProjectDetails({
   const [branches, setBranches] = useState([]);
   const [currentBranch, setCurrentBranch] = useState("");
   const [isLoadingBranches, setIsLoadingBranches] = useState(false);
-  const [selectedEditor, setSelectedEditor] = useState("");
   const [availableEditors, setAvailableEditors] = useState([]);
   const [isLoadingEditors, setIsLoadingEditors] = useState(false);
   const [isRefreshingProjectInfo, setIsRefreshingProjectInfo] = useState(false);
   const latestProjectPathRef = useRef(project?.path);
   const { toast } = useToast();
   const {
+    workspaces,
     setAvailableEditorsCache,
     setGitBranchesCache,
     commandTags,
@@ -52,48 +53,37 @@ function ProjectDetails({
     latestProjectPathRef.current = project?.path;
   }, [project?.path]);
 
-  const compareVersions = (v1, v2) => {
-    const cleanV1 = v1.replace(/^v/, "").split(".").map(Number);
-    const cleanV2 = v2.replace(/^v/, "").split(".").map(Number);
+  const preferences = useProjectPreferences();
+  const workspace = workspaces.find((item) =>
+    item.projects?.some((entry) => entry.path === project?.path),
+  );
+  const workspacePath = workspace?.path;
+  const isNode = !project?.projectType || project.projectType === "node";
 
-    for (let i = 0; i < Math.max(cleanV1.length, cleanV2.length); i++) {
-      const num1 = isNaN(cleanV1[i]) ? 0 : cleanV1[i];
-      const num2 = isNaN(cleanV2[i]) ? 0 : cleanV2[i];
-      if (num1 > num2) return 1;
-      if (num1 < num2) return -1;
-    }
-    return 0;
-  };
-
-  const findBestMatchVersion = useCallback((target, availableVersions) => {
-    if (!target || target === "system") return "system";
-    if (!availableVersions || availableVersions.length === 0) return target;
-
-    const cleanTarget = target.replace(/^v/, "");
-
-    const exactMatch = availableVersions.find(
-      (v) =>
-        v === target ||
-        v === `v${cleanTarget}` ||
-        v.replace(/^v/, "") === cleanTarget,
-    );
-    if (exactMatch) return exactMatch;
-
-    const candidates = availableVersions.filter((v) => {
-      const cleanV = v.replace(/^v/, "");
-      const partsTarget = cleanTarget.split(".");
-      const partsV = cleanV.split(".");
-
-      return partsTarget.every((part, index) => part === partsV[index]);
-    });
-
-    if (candidates.length > 0) {
-      candidates.sort((a, b) => compareVersions(b, a));
-      return candidates[0];
-    }
-
-    return target;
-  }, []);
+  useEffect(() => {
+    if (!isNode || !project?.path || !isTauri() || isRefreshingProjectInfo) return;
+    let cancelled = false;
+    const projectPath = project.path;
+    invoke("get_project_runtime", { projectPath, workspacePath })
+      .then((tools) => {
+        if (!cancelled) setDetected({ projectPath, ...tools });
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.warn("检测项目运行环境失败", error);
+        setDetected(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isNode,
+    project?.path,
+    workspacePath,
+    workspace?._cacheVersion,
+    currentBranch,
+    isRefreshingProjectInfo,
+  ]);
 
   const sortedCommands = project?.commands || [];
 
@@ -153,38 +143,6 @@ function ProjectDetails({
     return null;
   }, []);
 
-  const applyEditors = useCallback(
-    (editors, activeProject = project) => {
-      setAvailableEditors(editors);
-
-      const preferences = JSON.parse(
-        localStorage.getItem("nodejs-project-preferences") || "{}",
-      );
-      const projectKey = `${activeProject.name}_${activeProject.path}`;
-      const userPref = projectPreference(activeProject, preferences).editor;
-
-      if (userPref && editors.find((e) => e.id === userPref && e.installed)) {
-        setSelectedEditor(userPref);
-      } else {
-        const installedEditor = editors.find((e) => e.installed);
-        setSelectedEditor(installedEditor ? installedEditor.id : "");
-      }
-    },
-    [project],
-  );
-
-  const getPreferredNodeVersion = useCallback((activeProject) => {
-    const preferences = JSON.parse(
-      localStorage.getItem("nodejs-project-preferences") || "{}",
-    );
-    const projectKey = `${activeProject.name}_${activeProject.path}`;
-    return (
-      projectPreference(activeProject, preferences).nodeVersion ||
-      activeProject.nodeVersion ||
-      "system"
-    );
-  }, []);
-
   const getCachedNodeVersions = useCallback(() => {
     const { nodeVersionsCache } = useAppStore.getState();
     if (
@@ -196,20 +154,9 @@ function ProjectDetails({
     return null;
   }, []);
 
-  const applyNodeVersions = useCallback(
-    (versionList, activeProject) => {
-      const targetVersion = getPreferredNodeVersion(activeProject);
-      const bestMatch = findBestMatchVersion(targetVersion, versionList);
-      setInstalledVersions(versionList);
-      setSelectedNodeVersion(bestMatch);
-    },
-    [findBestMatchVersion, getPreferredNodeVersion],
-  );
-
   const loadInstalledVersions = async ({ forceRefresh = false } = {}) => {
     if (!onGetInstalledVersions || !project?.path) return;
-    const activeProject = project;
-    const projectPath = activeProject.path;
+    const projectPath = project.path;
 
     try {
       let versions = !forceRefresh ? getCachedNodeVersions() : null;
@@ -219,12 +166,11 @@ function ProjectDetails({
       }
 
       if (latestProjectPathRef.current !== projectPath) return;
-      applyNodeVersions(versions || [], activeProject);
+      setInstalledVersions(versions || []);
     } catch (error) {
       console.error("加载Node版本失败:", error);
       if (latestProjectPathRef.current !== projectPath) return;
       setInstalledVersions([]);
-      setSelectedNodeVersion(getPreferredNodeVersion(activeProject));
     } finally {
       if (latestProjectPathRef.current === projectPath) {
         setIsLoadingVersions(false);
@@ -244,12 +190,11 @@ function ProjectDetails({
       }
 
       if (latestProjectPathRef.current !== projectPath) return;
-      applyEditors(editors);
+      setAvailableEditors(editors);
     } catch (error) {
       console.error("加载编辑器列表失败:", error);
       if (latestProjectPathRef.current !== projectPath) return;
       setAvailableEditors([]);
-      setSelectedEditor("");
     } finally {
       if (latestProjectPathRef.current === projectPath) {
         setIsLoadingEditors(false);
@@ -301,23 +246,12 @@ function ProjectDetails({
       setCurrentBranch("");
     }
 
-    if (cachedEditors) {
-      applyEditors(cachedEditors, activeProject);
-    } else {
-      setAvailableEditors([]);
-      setSelectedEditor("");
-    }
-
-    if (cachedNodeVersions) {
-      applyNodeVersions(cachedNodeVersions, activeProject);
-    } else {
-      setInstalledVersions([]);
-      setSelectedNodeVersion(getPreferredNodeVersion(activeProject));
-    }
+    setAvailableEditors(cachedEditors || []);
+    setInstalledVersions(cachedNodeVersions || []);
 
     setIsLoadingBranches(false);
     setIsLoadingEditors(false);
-    setIsLoadingVersions(false);
+    setIsLoadingVersions(isNode && !cachedNodeVersions && Boolean(onGetInstalledVersions));
 
     let cancelled = false;
     const loadInBackground = () => {
@@ -327,7 +261,7 @@ function ProjectDetails({
 
       if (!cachedBranches) loadGitBranches();
       if (!cachedEditors) loadAvailableEditors();
-      if (!cachedNodeVersions) loadInstalledVersions();
+      if (isNode && !cachedNodeVersions) loadInstalledVersions();
     };
 
     const timer = window.setTimeout(
@@ -346,9 +280,7 @@ function ProjectDetails({
     getCachedEditors,
     getCachedNodeVersions,
     applyBranches,
-    applyEditors,
-    applyNodeVersions,
-    getPreferredNodeVersion,
+    isNode,
   ]);
 
   if (!project?.name || !project?.path) {
@@ -361,64 +293,33 @@ function ProjectDetails({
     );
   }
 
-  const saveNodeVersionPreference = (version) => {
-    setSelectedNodeVersion(version);
-    const preferences = JSON.parse(
-      localStorage.getItem("nodejs-project-preferences") || "{}",
-    );
-    const projectKey = `${project.name}_${project.path}`;
-    preferences[projectKey] = {
-      ...projectPreference(project, preferences),
-      nodeVersion: version,
-      timestamp: new Date().toISOString(),
-    };
-    localStorage.setItem(
-      "nodejs-project-preferences",
-      JSON.stringify(preferences),
-    );
-    persistProjectPreferences(preferences);
-  };
-
-  const saveEditorPreference = (editorId) => {
-    setSelectedEditor(editorId);
-    const preferences = JSON.parse(
-      localStorage.getItem("nodejs-project-preferences") || "{}",
-    );
-    const projectKey = `${project.name}_${project.path}`;
-    const existingPref = projectPreference(project, preferences);
-    preferences[projectKey] = {
-      ...existingPref,
-      editor: editorId,
-      timestamp: new Date().toISOString(),
-    };
-    localStorage.setItem(
-      "nodejs-project-preferences",
-      JSON.stringify(preferences),
-    );
-    persistProjectPreferences(preferences);
-  };
-
-  const isNodeInstalled = (version) => {
-    if (!version || version === "system") return true;
-    if (!Array.isArray(installedVersions)) return false;
-
-    if (installedVersions.includes(version)) return true;
-
-    return false;
-  };
+  const preference = projectPreference(project, preferences);
+  const selectedEditor =
+    availableEditors.find((item) => item.installed && item.id === preference.editor)?.id ||
+    availableEditors.find((item) => item.installed)?.id || "";
+  const runtime = isNode
+    ? resolveProjectRuntime(
+        project,
+        preference,
+        detected?.projectPath === project.path ? detected : null,
+        installedVersions,
+      )
+    : null;
+  const savePreference = (field) => (value) =>
+    persistProjectPreference(project, field, value);
 
   const handleInstallNode = async (e) => {
     e.stopPropagation();
-    if (!selectedNodeVersion || selectedNodeVersion === "system") return;
+    if (!runtime?.installableNode) return;
 
     try {
       const result = await invoke("ensure_node_version", {
-        version: selectedNodeVersion,
+        version: runtime.installableNode,
       });
 
       toast({
         title: "开始安装",
-        description: result || `正在安装 Node.js ${selectedNodeVersion}`,
+        description: result || `正在安装 Node.js ${runtime.installableNode}`,
       });
 
       if (onGetInstalledVersions) {
@@ -443,6 +344,7 @@ function ProjectDetails({
       const refreshedProject = normalizeProject(
         await invoke("scan_project", {
           projectPath: project.path,
+          workspacePath,
         }),
       );
 
@@ -530,16 +432,16 @@ function ProjectDetails({
         currentBranch={currentBranch}
         isLoadingBranches={isLoadingBranches}
         onSwitchBranch={handleSwitchBranch}
-        selectedNodeVersion={selectedNodeVersion}
+        runtime={runtime}
         installedVersions={installedVersions}
         isLoadingVersions={isLoadingVersions}
-        onVersionChange={saveNodeVersionPreference}
+        onVersionChange={savePreference("nodeVersion")}
+        onManagerChange={savePreference("packageManager")}
         onInstallNode={handleInstallNode}
-        isNodeInstalled={isNodeInstalled}
         selectedEditor={selectedEditor}
         availableEditors={availableEditors}
         isLoadingEditors={isLoadingEditors}
-        onEditorChange={saveEditorPreference}
+        onEditorChange={savePreference("editor")}
         onRefreshEditors={loadAvailableEditors}
         onRefreshProjectInfo={handleRefreshProjectInfo}
         isRefreshingProjectInfo={isRefreshingProjectInfo}

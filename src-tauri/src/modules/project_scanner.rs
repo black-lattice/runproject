@@ -21,10 +21,19 @@ pub struct Project {
     pub path: String,
     pub node_version: Option<String>,
     pub package_manager: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mise_config: Option<String>,
     pub commands: Vec<ProjectCommand>,
     pub project_type: String,
     pub package_name: Option<String>,
     pub metadata_error: Option<String>,
+}
+
+#[derive(Default)]
+pub struct ProjectTools {
+    pub node_version: Option<String>,
+    pub package_manager: String,
+    pub mise_config: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -51,7 +60,9 @@ fn read_project(path: &Path, workspace_root: &Path) -> Result<Project, String> {
     }
 
     let package_json_path = path.join("package.json");
-    let is_node = package_json_path.is_file();
+    let project_type = detect_project_type(path);
+    let is_node = project_type == "node";
+    let tools = detect_project_tools(path, Some(workspace_root));
     let mut metadata_error = None;
     let content = if is_node {
         match fs::read_to_string(&package_json_path).and_then(|s| {
@@ -81,18 +92,11 @@ fn read_project(path: &Path, workspace_root: &Path) -> Result<Project, String> {
     Ok(Project {
         name,
         path: path.to_string_lossy().to_string(),
-        node_version: if is_node {
-            detect_node_version_within(path, workspace_root)
-        } else {
-            None
-        },
-        package_manager: if is_node {
-            detect_package_manager_within(path, workspace_root)
-        } else {
-            String::new()
-        },
+        node_version: tools.node_version,
+        package_manager: tools.package_manager,
+        mise_config: tools.mise_config,
         commands: content.as_deref().map(extract_scripts).unwrap_or_default(),
-        project_type: detect_project_type(path).into(),
+        project_type: project_type.into(),
         package_name,
         metadata_error,
     })
@@ -130,14 +134,16 @@ fn package_manager_in_dir(dir: &Path) -> Option<String> {
                 .and_then(|value| value.as_str())
             {
                 let name = value.split('@').next().unwrap_or_default();
-                if matches!(name, "npm" | "pnpm" | "yarn") {
+                if matches!(name, "npm" | "pnpm" | "yarn" | "bun") {
                     return Some(name.to_string());
                 }
             }
         }
     }
 
-    if dir.join("pnpm-lock.yaml").exists() {
+    if dir.join("bun.lock").is_file() || dir.join("bun.lockb").is_file() {
+        Some("bun".to_string())
+    } else if dir.join("pnpm-lock.yaml").exists() {
         Some("pnpm".to_string())
     } else if dir.join("yarn.lock").exists() {
         Some("yarn".to_string())
@@ -168,8 +174,70 @@ fn visit_ancestors<T>(
     None
 }
 
-fn detect_package_manager_within(dir: &Path, boundary: &Path) -> String {
-    visit_ancestors(dir, boundary, package_manager_in_dir).unwrap_or_else(|| "npm".to_string())
+fn mise_config_in_dir(dir: &Path) -> Option<String> {
+    // Only identify a marker here. mise resolves the actual merged environment at launch.
+    for file in [
+        ".mise.local.toml",
+        "mise.local.toml",
+        "mise/config.local.toml",
+        ".mise/config.local.toml",
+        ".config/mise.local.toml",
+        ".config/mise/mise.local.toml",
+        ".config/mise/config.local.toml",
+        ".mise.toml",
+        "mise.toml",
+        "mise/config.toml",
+        ".mise/config.toml",
+        ".config/mise.toml",
+        ".config/mise/mise.toml",
+        ".config/mise/config.toml",
+    ] {
+        if dir.join(file).is_file() {
+            return Some(file.to_owned());
+        }
+    }
+
+    let versions = dir.join(".tool-versions");
+    if !versions.is_file() {
+        return None;
+    }
+    let content = fs::read_to_string(versions).ok()?;
+    let relevant = content.lines().any(|line| {
+        let mut fields = line
+            .split('#')
+            .next()
+            .unwrap_or_default()
+            .split_whitespace();
+        matches!(fields.next(), Some("node" | "nodejs" | "bun")) && fields.next().is_some()
+    });
+    relevant.then(|| ".tool-versions".to_owned())
+}
+
+fn workspace_boundary<'a>(dir: &'a Path, workspace: Option<&'a Path>) -> &'a Path {
+    workspace
+        .filter(|root| !root.as_os_str().is_empty() && dir.starts_with(root))
+        .unwrap_or(dir)
+}
+
+pub fn detect_project_tools(dir: &Path, workspace: Option<&Path>) -> ProjectTools {
+    if !dir.join("package.json").is_file() {
+        return ProjectTools::default();
+    }
+    let boundary = workspace_boundary(dir, workspace);
+    ProjectTools {
+        node_version: detect_node_version_within(dir, boundary),
+        package_manager: visit_ancestors(dir, boundary, package_manager_in_dir)
+            .unwrap_or_else(|| "npm".to_owned()),
+        mise_config: visit_ancestors(dir, boundary, mise_config_in_dir),
+    }
+}
+
+// A semver range is a compatibility constraint, not an argument to nvm use.
+// Keep aliases such as lts/* from .nvmrc intact, including for cached projects.
+pub fn is_node_range(value: &str) -> bool {
+    value.contains(['<', '>', '=', '^', '~', '|', ' '])
+        || value == "*"
+        || value.split('.').any(|part| matches!(part, "x" | "X" | "*"))
 }
 
 fn node_version_in_dir(dir: &Path) -> Option<String> {
@@ -196,6 +264,7 @@ fn node_version_in_dir(dir: &Path) -> Option<String> {
                 .get("engines")
                 .and_then(|engines| engines.get("node"))
                 .and_then(|version| version.as_str())
+                .filter(|version| !is_node_range(version))
             {
                 return Some(version.to_string());
             }
@@ -271,9 +340,12 @@ pub fn scan_workspace(workspace_path: &str) -> Result<Vec<Project>, String> {
     Ok(projects)
 }
 
-pub fn scan_project(project_path: &str) -> Result<Project, String> {
-    let path = PathBuf::from(project_path);
-    read_project(&path, &path)
+pub fn scan_project(project_path: &str, workspace_path: Option<&str>) -> Result<Project, String> {
+    let path = Path::new(project_path);
+    read_project(
+        path,
+        workspace_boundary(path, workspace_path.map(Path::new)),
+    )
 }
 
 #[cfg(test)]

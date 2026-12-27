@@ -3396,7 +3396,7 @@ dependencies = [
 
 [[package]]
 name = "runproject"
-version = "0.1.18"
+version = "0.1.19"
 dependencies = [
  "axum",
  "base64 0.21.7",
@@ -3415,6 +3415,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "tempfile",
  "tokio",
  "uuid",
 ]

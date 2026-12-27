@@ -22,3 +22,11 @@ export function projectPreference(project, preferences) {
   return preferences[`${project.name}_${project.path}`]
     ?? preferences[`${project.packageName}_${project.path}`] ?? {};
 }
+
+export function updateProjectPreference(project, preferences, field, value) {
+  const key = `${project.name}_${project.path}`;
+  const next = { ...projectPreference(project, preferences), timestamp: new Date().toISOString() };
+  if (value === 'auto') delete next[field];
+  else next[field] = value;
+  return { ...preferences, [key]: next };
+}

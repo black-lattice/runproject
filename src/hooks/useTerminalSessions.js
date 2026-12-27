@@ -3,6 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { homeDir } from '@tauri-apps/api/path';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useToast } from '@/hooks/use-toast';
+import { flushProjectData } from '@/store/dataSync';
 import {
   readTerminalPageState, subscribeTerminalPageState, upsertTerminalPageSession,
   selectTerminalPageSession, removeTerminalPageSession,
@@ -33,6 +34,15 @@ export default function useTerminalSessions({ cwd, title } = {}) {
         ? await open({ directory: true, multiple: false, title: '选择终端工作目录' })
         : cwd || await homeDir();
       if (!directory) return;
+      // The native shell reads the project's runtime from SQLite at creation.
+      if (cwd || chooseDirectory) {
+        try {
+          await flushProjectData();
+        } catch (error) {
+          toast({ title: '项目设置尚未保存', description: String(error), variant: 'destructive' });
+          return;
+        }
+      }
       const id = `terminal-${crypto.randomUUID()}`;
       // Create once before publishing the tab. Every view only attaches to this session.
       await invoke('create_terminal_session', { sessionId: id, config: { cwd: directory, cols: 80, rows: 24 } });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { ChevronDown, RotateCw, Square, Terminal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { flushProjectData } from '@/store/dataSync';
 import { useAppStore } from '@/store/useAppStore';
 import { useScriptRunStore } from '@/store/useScriptRunStore';
 import { isActiveRun, runDuration, runStatusLabel } from '@/utils/scriptRuns';
@@ -30,6 +31,7 @@ export function RunControls({ run, compact = false }) {
 
   const handleAction = async (action) => {
     try {
+      if (action === 'restart') await flushProjectData();
       const result = await perform(run, action);
       if (!result) return;
       if (action === 'restart') openLog(result);

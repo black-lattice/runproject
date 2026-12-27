@@ -1,35 +1,45 @@
 import { Download, Hexagon } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+function label(value) {
+  if (value === 'system') return '系统默认';
+  if (value === 'mise') return 'mise';
+  return `Node ${value}`;
+}
 
 export default function NodeVersionSelector({
-  project,
-  selectedNodeVersion,
+  runtime,
   installedVersions,
   isLoadingVersions,
   onVersionChange,
   onInstallNode,
-  isNodeInstalled,
 }) {
-  const version = selectedNodeVersion || project.nodeVersion || 'system';
-  const label = version === 'system' ? '系统默认' : version;
-  const installLabel = `安装 Node.js ${version}`;
+  const { environmentChoice, automatic, environment, miseConfig, miseAvailable, installableNode } = runtime;
+  const auto = environmentChoice === 'auto';
+  const versions = new Set(installedVersions);
+  if (!auto && !['mise', 'system'].includes(environment)) versions.add(environment);
+  const miseLabel = miseAvailable === false ? '未检测到' : miseConfig || '项目环境';
+  const title = `${auto ? '自动 · ' : ''}${label(environment)}`;
+  const installLabel = `安装 Node.js ${installableNode}`;
   return (
     <div className="env-group">
-      <Select value={version} onValueChange={onVersionChange} disabled={isLoadingVersions}>
-        <SelectTrigger className="env-choice" aria-label="选择 Node 版本" title={`Node ${label}`}>
-          <Hexagon size={14} className="text-success" />
-          <SelectValue>Node {isLoadingVersions ? '检测中…' : label}</SelectValue>
+      <Select value={auto ? 'auto' : environment} onValueChange={onVersionChange}>
+        <SelectTrigger className="env-choice" aria-label="选择运行环境" title={title}>
+          <Hexagon size={14} />
+          <SelectValue>{label(environment)}</SelectValue>
         </SelectTrigger>
         <SelectContent>
+          <SelectItem value="auto">自动 · {label(automatic)}</SelectItem>
+          <SelectItem value="mise">mise · {miseLabel}</SelectItem>
           <SelectItem value="system">系统默认</SelectItem>
-          {[...new Set(installedVersions)].map((item) => (
-            <SelectItem key={item} value={item}>
-              {item}
-            </SelectItem>
+          {(versions.size > 0 || isLoadingVersions) && <SelectSeparator />}
+          {[...versions].map(version => (
+            <SelectItem key={version} value={version}>Node {version}</SelectItem>
           ))}
+          {isLoadingVersions && <SelectItem disabled value="loading">正在检测 Node 版本…</SelectItem>}
         </SelectContent>
       </Select>
-      {!isLoadingVersions && version !== 'system' && !isNodeInstalled(version) && (
+      {!isLoadingVersions && installableNode && (
         <button
           type="button"
           className="project-tool"

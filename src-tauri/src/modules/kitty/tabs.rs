@@ -10,30 +10,31 @@ pub fn create_kitty_tab(
     working_dir: &str,
     final_command: &str,
 ) -> Result<String, String> {
-    // 转义工作目录中的特殊字符
-    let escaped_working_dir = working_dir.replace("'", "'\\''");
     let tab_title = format!("{} - {} ({})", project_name, command_name, command_id);
-    let escaped_tab_title = tab_title.replace("'", "'\\''");
-
-    let display_command = final_command.replace('"', "\\\"");
-    let escaped_command = final_command.replace('\'', "'\\''");
-    let shell_script = format!(
-        "printf '\\n$ %s\\n' \"{}\" && cd '{}' && {} ; exec $SHELL",
-        display_command, escaped_working_dir, escaped_command
-    );
-    let escaped_script = shell_script.replace('\'', "'\\''");
-
-    let kitty_cmd = format!(
-        "kitty @ --to '{}' launch --type=tab --tab-title '{}' --cwd '{}' --hold bash -lc '{}'",
-        socket_path, escaped_tab_title, escaped_working_dir, escaped_script
-    );
-
-    // 添加调试日志
-    eprintln!("[DEBUG] 执行kitty命令: {}", kitty_cmd);
-    eprintln!("[DEBUG] 工作目录: {}", working_dir);
-    eprintln!("[DEBUG] 最终命令: {}", final_command);
-
-    match Command::new("sh").arg("-c").arg(&kitty_cmd).output() {
+    let script =
+        format!("printf '\\n$ %s\\n' \"$1\" && cd -- \"$2\" && {final_command}\nexec \"$SHELL\"");
+    // Pass arguments directly. Only bash inside the tab interprets the quoted script.
+    match Command::new("kitty")
+        .args([
+            "@",
+            "--to",
+            socket_path,
+            "launch",
+            "--type=tab",
+            "--tab-title",
+            &tab_title,
+            "--cwd",
+            working_dir,
+            "--hold",
+            "bash",
+            "-lc",
+            &script,
+            "runproject",
+            final_command,
+            working_dir,
+        ])
+        .output()
+    {
         Ok(output) => {
             if output.status.success() {
                 eprintln!("[DEBUG] kitty命令执行成功");

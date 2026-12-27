@@ -1,4 +1,4 @@
-import { projectPreference } from "@/utils/projectModel";
+import { flushProjectData } from '@/store/dataSync';
 import { useEffect, useCallback, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, confirm as confirmDialog } from '@tauri-apps/plugin-dialog';
@@ -418,29 +418,6 @@ function ProjectPage() {
 		[setNodeVersionsCache]
 	);
 
-	const getEffectiveNodeVersion = project => {
-		const preferences = JSON.parse(
-			localStorage.getItem('nodejs-project-preferences') || '{}'
-		);
-		const projectKey = `${project.name}_${project.path}`;
-		const userSelected = projectPreference(project, preferences).nodeVersion || null;
-
-		if (userSelected) {
-			console.log(`📋 [${project.name}] 使用用户选择Node版本: ${userSelected}`);
-			return userSelected;
-		}
-
-		if (project.nodeVersion) {
-			console.log(
-				`📋 [${project.name}] 使用项目本地Node版本: ${project.nodeVersion}`
-			);
-			return project.nodeVersion;
-		}
-
-		console.log(`📋 [${project.name}] 使用系统默认Node版本`);
-		return null;
-	};
-
 	const executeInBuiltinTerminal = async (project, command) => {
         try {
             const run = await invoke('start_project_script', { projectPath: project.path, script: command.name });
@@ -452,14 +429,17 @@ function ProjectPage() {
     };
 
 	const executeProjectCommand = async (project, command) => {
+		try {
+			await flushProjectData();
+		} catch (error) {
+			toast({ title: '项目设置尚未保存', description: String(error), variant: 'destructive' });
+			return;
+		}
 		if (terminalType === 'builtin') {
 			return executeInBuiltinTerminal(project, command);
 		}
 
 		const projectName = project.name;
-		const packageManager =
-			project.packageManager || project.package_manager || 'npm';
-		const effectiveNodeVersion = getEffectiveNodeVersion(project);
 		const existingTerminal = projectTerminals[projectName];
 		const shouldReuseTerminal = Boolean(existingTerminal) && !useKittenRemote;
 		const commandId = useKittenRemote
@@ -467,23 +447,13 @@ function ProjectPage() {
 			: `${projectName}-${command.name}-${Date.now()}`;
 		const commandKey = getCommandKey(project, command);
 
-		console.log('执行命令的项目对象:', {
-			name: project.name,
-			path: project.path,
-			packageManager: project.packageManager,
-			nodeVersion: project.nodeVersion,
-			fullProject: project
-		});
-
 		const runBackendCommand = async commandFunction =>
 			invoke(commandFunction, {
 				commandId,
 				workingDir: project.path,
 				command: command.name,
-				nodeVersion: effectiveNodeVersion,
 				projectName: project.name,
-				commandName: command.name,
-				packageManager
+				commandName: command.name
 			});
 
 		const releaseTerminalState = () => {

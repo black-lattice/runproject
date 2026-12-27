@@ -50,10 +50,15 @@ async fn scan_workspace_projects(
 }
 
 #[tauri::command]
-async fn scan_project(project_path: String) -> Result<project_scanner::Project, String> {
-    tauri::async_runtime::spawn_blocking(move || project_scanner::scan_project(&project_path))
-        .await
-        .map_err(|error| format!("扫描项目任务失败: {}", error))?
+async fn scan_project(
+    project_path: String,
+    workspace_path: Option<String>,
+) -> Result<project_scanner::Project, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        project_scanner::scan_project(&project_path, workspace_path.as_deref())
+    })
+    .await
+    .map_err(|error| format!("扫描项目任务失败: {}", error))?
 }
 
 #[tauri::command]
@@ -218,6 +223,7 @@ pub fn run() {
             scan_workspace_projects,
             scan_project,
             get_nvm_status,
+            modules::runtime::get_project_runtime,
             ensure_node_version,
             switch_to_highest_version,
             execute_project_command,

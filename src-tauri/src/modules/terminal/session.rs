@@ -1,8 +1,8 @@
 use portable_pty::{CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::{env, path::Path};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalConfig {
@@ -17,30 +17,19 @@ pub struct TerminalSession {
     pub writer: Arc<Mutex<Box<dyn Write + Send>>>,
     pub child: Arc<Mutex<Option<Box<dyn portable_pty::Child + Send>>>>,
     pub buffer: Arc<Mutex<Vec<u8>>>,
+    // Keep any private shell startup files until the interactive PTY closes.
+    _startup: Option<Arc<tempfile::TempDir>>,
 }
 
 impl TerminalSession {
-    pub fn new(config: TerminalConfig) -> Result<Self, String> {
-        Self::spawn(config, build_shell_command()?)
+    pub fn new(config: TerminalConfig, database: &Path) -> Result<Self, String> {
+        let (cmd, startup) = super::shell::build(database, Path::new(&config.cwd))?;
+        let mut session = Self::spawn(config, cmd)?;
+        session._startup = startup.map(Arc::new);
+        Ok(session)
     }
 
-    pub fn for_script(config: TerminalConfig, command: &str) -> Result<Self, String> {
-        #[cfg(windows)]
-        let mut cmd = {
-            let mut c = CommandBuilder::new("powershell.exe");
-            c.args(["-NoProfile", "-Command", command]);
-            c
-        };
-        #[cfg(not(windows))]
-        let mut cmd = {
-            let mut c = CommandBuilder::new(if cfg!(target_os = "macos") {
-                "/bin/zsh"
-            } else {
-                "/bin/bash"
-            });
-            c.args(["-lc", command]);
-            c
-        };
+    pub fn for_script(config: TerminalConfig, mut cmd: CommandBuilder) -> Result<Self, String> {
         cmd.env("RUNPROJECT_MANAGED_SCRIPT", "1");
         Self::spawn(config, cmd)
     }
@@ -77,6 +66,7 @@ impl TerminalSession {
             writer: Arc::new(Mutex::new(writer)),
             child: Arc::new(Mutex::new(Some(child))),
             buffer: Arc::new(Mutex::new(Vec::new())),
+            _startup: None,
         })
     }
 
@@ -119,40 +109,5 @@ impl TerminalSession {
         }
 
         Ok(())
-    }
-}
-
-fn build_shell_command() -> Result<CommandBuilder, String> {
-    #[cfg(target_os = "windows")]
-    {
-        let mut cmd = CommandBuilder::new("powershell.exe");
-        cmd.arg("-NoLogo");
-        cmd.arg("-NoExit");
-        cmd.arg("-Command");
-        cmd.arg(
-            "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); \
-             [Console]::InputEncoding = [System.Text.UTF8Encoding]::new();",
-        );
-        return Ok(cmd);
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        let default_shell = if cfg!(target_os = "macos") {
-            "zsh"
-        } else {
-            "bash"
-        };
-        let shell = env::var("SHELL").unwrap_or_else(|_| default_shell.to_string());
-        let shell_name = Path::new(&shell)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(default_shell);
-
-        let mut cmd = CommandBuilder::new(&shell);
-        if shell_name == "zsh" || shell_name == "bash" {
-            cmd.arg("-l");
-        }
-        return Ok(cmd);
     }
 }

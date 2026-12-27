@@ -27,7 +27,7 @@ function fixture(saved = null) {
   return { storage, window, load, sessions, panel };
 }
 
-function controller(env, invoke, options = {}, dialog = async () => null) {
+function controller(env, invoke, options = {}, dialog = async () => null, flushProjectData = async () => {}) {
   const notices = [];
   const api = env.load('src/hooks/useTerminalSessions.js', {
     react: {
@@ -37,6 +37,7 @@ function controller(env, invoke, options = {}, dialog = async () => null) {
     '@tauri-apps/api/core': { invoke, isTauri: () => true },
     '@tauri-apps/api/path': { homeDir: async () => '/home/user' },
     '@tauri-apps/plugin-dialog': { open: dialog },
+    '@/store/dataSync': { flushProjectData },
     '@/hooks/use-toast': { useToast: () => ({ toast: notice => notices.push(notice) }) },
     '@/utils/terminalPageState': env.sessions,
   }).default(options);
@@ -130,6 +131,50 @@ test('new shell uses selected project directory and is only published after one 
   const terminal = env.sessions.readTerminalPageState().terminals[0];
   assert.equal(terminal.existingSession, true);
   assert.equal(terminal.title, '项目 · 终端');
+});
+
+test('project and directory picker shells wait for the latest environment preferences', async () => {
+  for (const chooseDirectory of [false, true]) {
+    const env = fixture(), saving = deferred(), calls = [];
+    const { api } = controller(env, async (command, args) => calls.push(args.config.cwd),
+      { cwd: '/project' }, async () => '/picked', () => saving.promise);
+    const creating = api.addTerminal(chooseDirectory);
+    await tick();
+    assert.deepEqual(calls, []);
+    assert.equal(env.sessions.readTerminalPageState().terminals.length, 0);
+    saving.resolve();
+    await creating;
+    assert.deepEqual(calls, [chooseDirectory ? '/picked' : '/project']);
+  }
+});
+
+test('a preference write error preserves the existing shell and a later retry can succeed', async () => {
+  const env = fixture(), calls = [];
+  env.sessions.upsertTerminalPageSession({ id: 'old', cwd: '/old' });
+  const previous = env.sessions.readTerminalPageState();
+  let fail = true;
+  const { api, notices } = controller(env, async command => calls.push(command), { cwd: '/project' },
+    undefined, async () => { if (fail) throw new Error('storage offline'); });
+  await api.addTerminal();
+  assert.deepEqual(calls, []);
+  assert.equal(env.sessions.readTerminalPageState(), previous);
+  assert.equal(notices[0].title, '项目设置尚未保存');
+  assert.match(notices[0].description, /storage offline/);
+  fail = false;
+  await api.addTerminal();
+  assert.deepEqual(calls, ['create_terminal_session']);
+  assert.equal(env.sessions.readTerminalPageState().terminals.length, 2);
+});
+
+test('cancelled directory selection and a home shell skip project settings', async () => {
+  const env = fixture(), calls = [];
+  let writes = 0;
+  const { api } = controller(env, async (command, args) => calls.push(args.config.cwd),
+    {}, async () => null, async () => { writes++; });
+  await api.addTerminal(true);
+  await api.addTerminal();
+  assert.equal(writes, 0);
+  assert.deepEqual(calls, ['/home/user']);
 });
 
 test('cancelled directory selection and failed native creation do not leave phantom tabs', async () => {

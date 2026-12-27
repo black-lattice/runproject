@@ -1,10 +1,15 @@
 use super::*;
+use crate::modules::runtime::{quote, script_command, Executables};
 fn launch(runner: &ScriptRunner, command: &str) -> ScriptRun {
     runner
         .launch(
             json!({"name":"test","path":std::env::temp_dir()}),
             json!({"name":"test"}),
-            command.into(),
+            {
+                let mut shell = CommandBuilder::new("/bin/bash");
+                shell.args(["-c", command]);
+                shell
+            },
             Arc::new(|_, _| {}),
         )
         .unwrap()
@@ -40,6 +45,14 @@ fn captures_real_exit_codes_and_keeps_bounded_logs() {
     assert_eq!(logs["truncated"], true);
     assert_eq!(logs["retainedBytes"], MAX_LOG);
     assert!(logs["output"].as_str().unwrap().ends_with("FINAL"));
+    let snapshot = runner.terminal_buffer(&run.id).unwrap();
+    assert_eq!(snapshot["offset"], logs["droppedBytes"]);
+    assert!(snapshot["offset"].as_u64().unwrap() > 0);
+    let bytes = general_purpose::STANDARD
+        .decode(snapshot["data"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(bytes.len(), MAX_LOG);
+    assert!(bytes.ends_with(b"FINAL"));
     assert!(runner.logs(&run.id, 0).is_err());
 }
 #[test]
@@ -86,13 +99,9 @@ fn stop_terminates_child_process_group_and_shutdown_cleans_up() {
 }
 #[test]
 fn script_names_are_shell_quoted() {
-    let command = build_command(
-        &json!({"packageManager":"npm"}),
-        "test'; echo injected; '",
-        None,
-    )
-    .unwrap();
+    let installed = Executables::default();
+    let command = script_command("npm", "test'; echo injected; '", None, &installed).unwrap();
     assert!(command.contains("'test'\\''; echo injected; '\\'''"));
-    assert!(build_command(&json!({}), "--help", None).is_err());
-    assert!(build_command(&json!({"packageManager":"npm;echo bad"}), "dev", None).is_err());
+    assert!(script_command("npm", "--help", None, &installed).is_err());
+    assert!(script_command("npm;echo bad", "dev", None, &installed).is_err());
 }

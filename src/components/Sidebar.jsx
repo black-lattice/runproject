@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { ChevronRight, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useSidebar } from '@/hooks/useSidebar';
+import { useProjectPreferences } from '@/store/dataSync';
+import { projectPreference } from '@/utils/projectModel';
 import ProjectItem from './ProjectItem';
 import TagEditor from './ProjectDetails/TagEditor';
 import { byPrimaryTag, filterWorkspaces } from './ProjectDetails/projectGroups';
@@ -68,6 +70,7 @@ export default function Sidebar({
   onSetProjectTags,
 }) {
   const { closeDrawer } = useSidebar();
+  const preferences = useProjectPreferences();
   const [query, setQuery] = useState('');
   const searching = Boolean(query.trim());
   const visible = filterWorkspaces(workspaces, query, workspaceTags, projectTags);
@@ -151,6 +154,7 @@ export default function Sidebar({
                       <ProjectItem
                         key={project.path}
                         project={project}
+                        preference={projectPreference(project, preferences)}
                         selectedProject={selectedProject}
                         running={running.has(project.path)}
                         onProjectSelect={select}

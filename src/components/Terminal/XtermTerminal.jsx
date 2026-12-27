@@ -38,7 +38,8 @@ const XtermTerminal = ({
 		let fitAddon = null;
 		const pendingChunks = [];
 		const managed = sessionId.startsWith('script-');
-		let backlogLoaded = !existingSession;
+		let backlogLoaded = !existingSession && !managed;
+		let nextOffset = 0;
 		const COMMAND_DONE_MARKER = '__RUNPROJECT_CMD_DONE__:';
 		const commandDoneRegex = /__RUNPROJECT_CMD_DONE__:(\d+):(\d+)/g;
 		let markerCarry = '';
@@ -74,11 +75,20 @@ const XtermTerminal = ({
 			}
 		};
 
-		const writeEncodedChunk = encoded => {
+		const writeEncodedChunk = payload => {
 			if (unmounted || !terminal) return;
 			try {
-				const decoded = atob(encoded);
-				const bytes = new Uint8Array([...decoded].map(c => c.charCodeAt(0)));
+				const indexed = managed && Number.isSafeInteger(payload.offset);
+				const decoded = atob(indexed ? payload.data : payload);
+				const bytes = Uint8Array.from(decoded, c => c.charCodeAt(0));
+				if (indexed) {
+					// 历史快照可能已包含刚收到的事件。按字节位置衔接，交给 xterm 流式解码 UTF-8。
+					const skip = Math.max(0, nextOffset - payload.offset);
+					if (skip >= bytes.length) return;
+					nextOffset = payload.offset + bytes.length;
+					terminal.write(bytes.subarray(skip));
+					return;
+				}
 				const text = new TextDecoder().decode(bytes);
 				writeDecodedText(text);
 			} catch (error) {

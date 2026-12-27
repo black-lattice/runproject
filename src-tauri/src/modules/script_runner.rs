@@ -1,8 +1,9 @@
 //! Managed project scripts shared by MCP, the project page and the tray.
 use super::terminal::session::{TerminalConfig, TerminalSession};
-use crate::{modules::nvm_manager, storage};
+use crate::{modules::runtime, storage};
 use base64::{engine::general_purpose, Engine as _};
 use lazy_static::lazy_static;
+use portable_pty::CommandBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -67,47 +68,12 @@ pub fn app_sink(app: AppHandle) -> EventSink {
         let _ = app.emit(name, value);
     })
 }
-fn quote(value: &str) -> String {
-    #[cfg(windows)]
-    {
-        format!("'{}'", value.replace('\'', "''"))
-    }
-    #[cfg(not(windows))]
-    {
-        format!("'{}'", value.replace('\'', "'\\''"))
-    }
-}
-fn build_command(project: &Value, script: &str, version: Option<&str>) -> Result<String, String> {
-    let manager = project["packageManager"].as_str().unwrap_or("npm");
-    if !["npm", "pnpm", "yarn"].contains(&manager) {
-        return Err("不支持的包管理器".into());
-    }
-    if script.starts_with('-') || script.contains(['\0', '\n', '\r']) {
-        return Err("脚本名称无效".into());
-    }
-    let command = format!("{} run {}", manager, quote(script));
-    let mut command = if let Some(version) = version.filter(|v| !v.is_empty() && *v != "system") {
-        // The existing Node manager accepts a shell fragment for its version.
-        nvm_manager::wrap_command_with_node(&quote(version), &command)?
-    } else {
-        command
-    };
-    #[cfg(windows)]
-    {
-        command.push_str("; exit $LASTEXITCODE");
-    }
-    #[cfg(not(windows))]
-    {
-        command.push_str("\nexit $?");
-    }
-    Ok(command)
-}
 impl ScriptRunner {
     fn launch(
         &self,
         project: Value,
         command: Value,
-        command_line: String,
+        program: CommandBuilder,
         emit: EventSink,
     ) -> Result<ScriptRun, String> {
         let _launch = self.launches.lock().map_err(|e| e.to_string())?;
@@ -153,7 +119,7 @@ impl ScriptRunner {
                 cols: 120,
                 rows: 30,
             },
-            &command_line,
+            program,
         )?;
         let reader_result = session
             .master
@@ -211,20 +177,22 @@ impl ScriptRunner {
                 match reader.read(&mut chunk) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        {
+                        let offset = {
                             let mut record = read_entry.lock().unwrap();
                             let buffer = record.buffer.clone();
                             let mut log = buffer.lock().unwrap();
+                            let start = record.dropped_bytes + log.len() as u64;
                             let overflow = (log.len() + n).saturating_sub(MAX_LOG);
                             if overflow > 0 {
                                 log.drain(..overflow);
                                 record.dropped_bytes += overflow as u64;
                             }
                             log.extend_from_slice(&chunk[..n]);
-                        }
+                            start
+                        };
                         read_emit(
                             &format!("terminal-output-{read_id}"),
-                            json!(general_purpose::STANDARD.encode(&chunk[..n])),
+                            Self::output_chunk(offset, &chunk[..n]),
                         );
                     }
                 }
@@ -402,11 +370,17 @@ impl ScriptRunner {
         self.publish_run(id);
         Err(message)
     }
-    pub fn bytes(&self, id: &str) -> Result<Vec<u8>, String> {
+    // Absolute byte offsets let a newly attached view join a snapshot to live events.
+    fn output_chunk(offset: u64, data: &[u8]) -> Value {
+        json!({"offset": offset, "data": general_purpose::STANDARD.encode(data)})
+    }
+    pub fn terminal_buffer(&self, id: &str) -> Result<Value, String> {
         let entry = self.entry(id)?;
         let record = entry.lock().unwrap();
+        let offset = record.dropped_bytes;
         let data = record.buffer.lock().unwrap().clone();
-        Ok(data)
+        drop(record);
+        Ok(Self::output_chunk(offset, &data))
     }
     pub fn logs(&self, id: &str, max_bytes: usize) -> Result<Value, String> {
         if !(1..=262144).contains(&max_bytes) {

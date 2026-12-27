@@ -18,6 +18,7 @@ export function createSyncedData({
   let base = initial,
     started = false,
     busy = false,
+    pending,
     requested = false,
     loaded = !read;
   const subscribers = new Set();
@@ -31,8 +32,12 @@ export function createSyncedData({
     snapshot = { data, status, error };
     subscribers.forEach((fn) => fn());
   };
-  const pump = async () => {
-    if (!started || busy) return;
+  const pump = () => {
+    if (!started || busy) return pending;
+    pending = drain();
+    return pending;
+  };
+  const drain = async () => {
     if (!read) {
       try {
         cache?.(snapshot.data);
@@ -77,6 +82,13 @@ export function createSyncedData({
   };
   return {
     getSnapshot: () => snapshot,
+    // Script launches read project preferences from SQLite. Wait for any
+    // edits queued during a previous write as well as the first transaction.
+    flush: async () => {
+      if (!read || !started) return;
+      await pump();
+      if (snapshot.status === "error") throw new Error(snapshot.error);
+    },
     subscribe: (fn) => {
       subscribers.add(fn);
       return () => subscribers.delete(fn);

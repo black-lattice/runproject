@@ -17,7 +17,7 @@ const MAX_BUFFER_SIZE: usize = 1024 * 1024 * 2; // 2 MB
 const COMMAND_DONE_MARKER: &str = "__RUNPROJECT_CMD_DONE__:";
 
 #[tauri::command]
-pub fn create_terminal_session(
+pub async fn create_terminal_session(
     app: AppHandle,
     session_id: String,
     config: TerminalConfig,
@@ -25,7 +25,11 @@ pub fn create_terminal_session(
     if session_id.starts_with("script-") {
         return Err("托管脚本不能重建为交互终端".into());
     }
-    let session = TerminalSession::new(config)?;
+    let database = crate::storage::database_path(&app)?;
+    let session =
+        tauri::async_runtime::spawn_blocking(move || TerminalSession::new(config, &database))
+            .await
+            .map_err(|e| e.to_string())??;
 
     let reader = session
         .master
@@ -172,11 +176,9 @@ pub fn ping_terminal_session(session_id: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn get_terminal_buffer(session_id: String) -> Result<Option<String>, String> {
+pub fn get_terminal_buffer(session_id: String) -> Result<Option<serde_json::Value>, String> {
     if session_id.starts_with("script-") {
-        return RUNNER
-            .bytes(&session_id)
-            .map(|b| Some(general_purpose::STANDARD.encode(b)));
+        return RUNNER.terminal_buffer(&session_id).map(Some);
     }
     let sessions = SESSIONS.lock().map_err(|e| format!("获取锁失败: {}", e))?;
     if let Some(session) = sessions.get(&session_id) {
@@ -188,7 +190,7 @@ pub fn get_terminal_buffer(session_id: String) -> Result<Option<String>, String>
             return Ok(None);
         }
         let encoded = general_purpose::STANDARD.encode(&*buffer);
-        Ok(Some(encoded))
+        Ok(Some(serde_json::Value::String(encoded)))
     } else {
         Ok(None)
     }

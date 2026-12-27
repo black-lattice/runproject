@@ -1,10 +1,12 @@
 import { Folder, Trash2 } from 'lucide-react';
 import { PROJECT_TYPE_LABELS } from '@/utils/projectModel';
+import { resolveProjectRuntime } from '@/utils/projectRuntime';
 import OpenProjectFolderButton from './OpenProjectFolderButton';
 import TagEditor from './ProjectDetails/TagEditor';
 
 export default function ProjectItem({
   project,
+  preference,
   selectedProject,
   running,
   onProjectSelect,
@@ -13,11 +15,14 @@ export default function ProjectItem({
   onSetTags,
 }) {
   const selected = selectedProject?.path === project.path;
+  const runtime = project.packageManager && resolveProjectRuntime(project, preference, null, []);
   const description = [
     project.path,
     project.packageName !== project.name && project.packageName,
-    project.packageManager || PROJECT_TYPE_LABELS[project.projectType] || '项目目录',
-    project.nodeVersion,
+    runtime?.packageManager || PROJECT_TYPE_LABELS[project.projectType] || '项目目录',
+    runtime?.environmentChoice === 'auto' && project.miseConfig
+      ? project.miseConfig
+      : runtime?.environment !== 'system' && runtime?.environment,
     ...tags,
   ]
     .filter(Boolean)

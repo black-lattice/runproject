@@ -15,7 +15,7 @@ function load(file, imports, globals) {
   return module.exports;
 }
 
-function terminalHarness({ id = 'terminal-1', alive = true, resizeFailure = false, delayedListen = false, imports = {} } = {}) {
+function terminalHarness({ id = 'terminal-1', alive = true, resizeFailure = false, delayedListen = false, buffer, imports = {} } = {}) {
   const effects = [], listeners = {}, calls = [], output = [], pendingListen = deferred();
   let send, disposed = 0;
   let fit = 0;
@@ -32,7 +32,7 @@ function terminalHarness({ id = 'terminal-1', alive = true, resizeFailure = fals
       calls.push({ command, args });
       if (command === 'resize_terminal' && (!alive || resizeFailure)) throw new Error('无法调整终端大小');
       if (command === 'ping_terminal_session') return alive;
-      if (command === 'get_terminal_buffer') return Buffer.from('历史日志\r\n').toString('base64');
+      if (command === 'get_terminal_buffer') return buffer ?? Buffer.from('历史日志\r\n').toString('base64');
     } },
     '@tauri-apps/api/event': { emit() {}, listen: async (name, handler) => {
       if (delayedListen) await pendingListen.promise;
@@ -103,6 +103,34 @@ test('attaching and remounting a live terminal restores logs without spawning or
     assert.equal(Object.keys(env.listeners).length, 0);
     assert.equal(env.disposed(), 1);
   }
+});
+
+test('managed snapshots and queued or late events display each byte once, including repeated lines', async t => {
+  const history = deferred();
+  const env = terminalHarness({ id: 'script-dev', buffer: history.promise });
+  t.after(env.cleanup);
+  await tick();
+  const chunk = (offset, bytes) => ({ offset, data: Buffer.from(bytes).toString('base64') });
+  const emit = (offset, bytes) => env.listeners['terminal-output-script-dev']({ payload: chunk(offset, bytes) });
+  const base = 2100000; // The log has rolled over. Offsets remain absolute.
+  const line = Buffer.from('启动中\r\n');
+  emit(base, line);
+  emit(base + line.length, line.subarray(0, 2));
+  history.resolve(chunk(base, Buffer.concat([line, line.subarray(0, 1)])));
+  await tick();
+  emit(base, line); // Already included in history, delivered late.
+  emit(base + line.length + 2, line.subarray(2));
+  emit(base + 2 * line.length, line);
+  assert.equal(Buffer.concat(env.output.map(data => Buffer.from(data))).toString(), '启动中\r\n'.repeat(3));
+});
+
+test('interactive terminals still accept base64 strings and keep identical output', async t => {
+  const line = Buffer.from('hello\r\n').toString('base64');
+  const env = terminalHarness({ buffer: line });
+  t.after(env.cleanup);
+  await tick();
+  env.listeners['terminal-output-terminal-1']({ payload: line });
+  assert.equal(env.output.join(''), 'hello\r\nhello\r\n');
 });
 
 test('a resize error keeps a live PTY writable until native exit', async t => {

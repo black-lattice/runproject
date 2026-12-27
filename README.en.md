@@ -23,7 +23,7 @@ Browse workspaces, inspect project scripts, and choose a project environment. Th
 | --- | --- |
 | Workspaces and projects | Scan directories for projects, organize them with tags, and find them with keywords or `#tags` |
 | Package scripts | Run, stop, or restart scripts from `package.json`, and inspect their status and logs |
-| Node.js environments | Use NVM / FNM integration to choose a Node.js version and package manager for each project |
+| Project environments | Choose npm, pnpm, Yarn, or Bun per project and use mise, NVM, or FNM |
 | Built-in terminal | Open a terminal panel within the project page, use multiple sessions, or switch to the dedicated terminal page |
 | Git and editors | View and switch Git branches, and open a project in an editor or file manager |
 | To-dos | Organize tasks by day, evening, and list. Edit in place, undo a change, or switch to two columns |
@@ -45,13 +45,13 @@ RunProject v0.1.12 and later require macOS 12 or newer on Mac. You can check for
 
 macOS may show a security prompt for builds without Apple notarization. After verifying the source, allow the app in System Settings → Privacy & Security.
 
-Running project scripts requires the appropriate Node.js environment and package manager on your computer. Configure NVM or FNM to switch Node.js versions per project.
+Install the runtime and package manager your scripts need. You can use Bun directly or let mise manage tools and environment variables.
 
 ## Get started
 
 1. Open Project Management (项目管理) and select Add Workspace (添加工作区) to choose a directory containing your projects.
-2. Select a project in the sidebar to see its scripts, Node.js version, package manager, and Git information.
-3. Choose the required Node.js version and use a script's run button to start it.
+2. Select a project in the sidebar to see its scripts, environment, package manager, and Git information.
+3. Keep automatic detection or choose an environment and a package manager, then use a script's run button to start it.
 4. Inspect status and logs in the run overview, stop or restart scripts as needed, and expand the terminal panel for further terminal work.
 5. Add tags to workspaces, projects, and scripts to make them easier to find.
 6. After editing `package.json`, use Refresh (刷新) in the project details to reload its information.
@@ -61,6 +61,16 @@ The project page shows all scripts for the selected project. Filter by name, com
 On the project management page, press `⌘/Ctrl + K` to search projects and commands, or `⌘/Ctrl + Shift + O` to add a workspace.
 
 Workspaces import direct child folders, preserving folder names and non-Node projects. Selecting a directory with its own project manifest imports that project itself. To manage a project deeper in the directory tree, add its directory as a separate workspace. Node package names remain available as metadata.
+
+### Try Bun and mise
+
+Select `bun` from the package manager menu in project details and run the `dev` script to try `bun run dev`. RunProject saves the choice locally and leaves manifests and lockfiles unchanged. Select Auto (自动) to remove the override.
+
+Use the + button in the project terminal or select a registered project root when opening a terminal. The new tab uses the same environment settings as the project's scripts. Check the version with `node -v`. After changing a setting, open a new tab or restart the script to apply it. Existing tabs keep their own environments.
+
+- **Package manager** detection starts in the project and stops at the workspace root. In each directory, `packageManager` in `package.json` takes precedence over lockfiles, including `bun.lock` and `bun.lockb`. Automatic mode skips Node version switching when running Bun directly.
+- **Environment** selection defaults to `mise exec` when mise is available and the project has a config such as `mise.toml` or `.mise.toml`, or a `.tool-versions` entry for Node or Bun. You can also choose mise or the system environment manually. Saved overrides take precedence.
+- **First run** If mise reports an untrusted config, review it before running `mise trust` in the project directory. Run `mise install` there if required versions are missing. RunProject disables automatic tool installation.
 
 ## Manage to-dos
 
