@@ -1,59 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
 import { cn } from '@/lib/utils';
-
-function buildItems(workspaces, query) {
-	const q = query.trim().toLowerCase();
-	const items = [];
-
-	for (const workspace of workspaces || []) {
-		for (const project of workspace.projects || []) {
-			const projectName = project.name?.toLowerCase() || '';
-			const projectPath = project.path?.toLowerCase() || '';
-			const projectMatch =
-				!q || projectName.includes(q) || projectPath.includes(q);
-
-			if (projectMatch) {
-				items.push({
-					id: `project:${project.path}`,
-					type: 'project',
-					project
-				});
-			}
-
-			for (const command of project.commands || []) {
-				const commandName = command.name?.toLowerCase() || '';
-				const commandMatch =
-					!q || commandName.includes(q) || projectName.includes(q);
-				if (commandMatch) {
-					items.push({
-						id: `command:${project.path}:${command.name}`,
-						type: 'command',
-						project,
-						command
-					});
-				}
-			}
-		}
-	}
-
-	return items.slice(0, 50);
-}
+import { paletteItems } from './ProjectDetails/projectGroups';
 
 function CommandPalette({
 	open,
 	onOpenChange,
 	workspaces,
+	workspaceTags,
+	projectTags,
+	commandTags,
 	onSelectProject,
 	onRunCommand
 }) {
 	const [query, setQuery] = useState('');
+	const highlighted = useRef(null);
 	const [highlightIndex, setHighlightIndex] = useState(0);
 
 	const items = useMemo(
-		() => buildItems(workspaces, query),
-		[workspaces, query]
+		() => open ? paletteItems(workspaces, query, workspaceTags, projectTags, commandTags) : [],
+		[open, workspaces, query, workspaceTags, projectTags, commandTags]
 	);
 
 	useEffect(() => {
@@ -66,8 +33,10 @@ function CommandPalette({
 	useEffect(() => {
 		if (highlightIndex >= items.length) {
 			setHighlightIndex(0);
+		} else {
+			highlighted.current?.scrollIntoView({ block: 'nearest' });
 		}
-	}, [highlightIndex, items.length]);
+	}, [highlightIndex, items]);
 
 	const handleSelect = item => {
 		if (!item) return;
@@ -88,7 +57,7 @@ function CommandPalette({
 		if (event.key === 'ArrowDown') {
 			event.preventDefault();
 			setHighlightIndex(current =>
-				Math.min(current + 1, items.length - 1)
+				Math.max(0, Math.min(current + 1, items.length - 1))
 			);
 		}
 		if (event.key === 'ArrowUp') {
@@ -118,9 +87,12 @@ function CommandPalette({
 					<Input
 						autoFocus
 						aria-label='搜索项目或命令'
-						placeholder='搜索项目或命令…'
+						placeholder='搜索项目、命令或 #标签…'
 						value={query}
-						onChange={event => setQuery(event.target.value)}
+						onChange={event => {
+							setQuery(event.target.value);
+							setHighlightIndex(0);
+						}}
 						onKeyDown={handleKeyDown}
 					/>
 					<div className='max-h-[min(24rem,55vh)] overflow-auto rounded-lg'>
@@ -132,30 +104,11 @@ function CommandPalette({
 							<div className='space-y-0.5'>
 								{items.map((item, index) => {
 									const isActive = index === highlightIndex;
-									if (item.type === 'project') {
-										return (
-											<button
-												key={item.id}
-												type='button'
-												className={cn(
-													'w-full text-left px-4 py-3 text-sm transition-colors',
-													isActive
-														? 'bg-accent text-primary'
-														: 'hover:bg-muted text-foreground'
-												)}
-												onMouseEnter={() => setHighlightIndex(index)}
-												onClick={() => handleSelect(item)}>
-												<div className='font-medium'>{item.project.name}</div>
-												<div className='text-xs text-muted-foreground truncate'>
-													{item.project.path}
-												</div>
-											</button>
-										);
-									}
 
 									return (
 										<button
 											key={item.id}
+											ref={isActive ? highlighted : null}
 											type='button'
 											className={cn(
 												'w-full text-left px-4 py-3 text-sm transition-colors',
@@ -166,10 +119,10 @@ function CommandPalette({
 											onMouseEnter={() => setHighlightIndex(index)}
 											onClick={() => handleSelect(item)}>
 											<div className='font-medium'>
-												{item.command.name}
+												{item.type === 'command' ? item.command.name + ' · ' + item.project.name : item.project.name}
 											</div>
-											<div className='text-xs text-muted-foreground'>
-												{item.project.name}
+											<div className='text-xs text-muted-foreground break-all' title={item.project.path}>
+												{item.location}
 											</div>
 										</button>
 									);

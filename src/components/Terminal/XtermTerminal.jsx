@@ -38,7 +38,8 @@ const XtermTerminal = ({
 		let fitAddon = null;
 		const pendingChunks = [];
 		const managed = sessionId.startsWith('script-');
-		let backlogLoaded = !existingSession && !managed;
+		let backlogLoaded = false;
+		const decoder = new TextDecoder();
 		let nextOffset = 0;
 		const COMMAND_DONE_MARKER = '__RUNPROJECT_CMD_DONE__:';
 		const commandDoneRegex = /__RUNPROJECT_CMD_DONE__:(\d+):(\d+)/g;
@@ -78,7 +79,7 @@ const XtermTerminal = ({
 		const writeEncodedChunk = payload => {
 			if (unmounted || !terminal) return;
 			try {
-				const indexed = managed && Number.isSafeInteger(payload.offset);
+				const indexed = Number.isSafeInteger(payload.offset);
 				const decoded = atob(indexed ? payload.data : payload);
 				const bytes = Uint8Array.from(decoded, c => c.charCodeAt(0));
 				if (indexed) {
@@ -89,7 +90,7 @@ const XtermTerminal = ({
 					terminal.write(bytes.subarray(skip));
 					return;
 				}
-				const text = new TextDecoder().decode(bytes);
+				const text = decoder.decode(bytes, { stream: true });
 				writeDecodedText(text);
 			} catch (error) {
 				console.error('解码输出失败:', error);

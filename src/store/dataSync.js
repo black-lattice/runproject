@@ -81,7 +81,8 @@ const updateData = (updater) =>
       ...next,
       tasks: appendTaskActivity(
         data.tasks,
-        applyTaskRecurrence(data.tasks, next.tasks),
+        // SQLite generates successors only after merging other windows and MCP.
+        native ? next.tasks : applyTaskRecurrence(data.tasks, next.tasks),
       ),
     };
   });

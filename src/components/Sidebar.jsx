@@ -1,3 +1,4 @@
+import { runProjectPaths } from '@/utils/scriptRuns';
 import { useState } from 'react';
 import { ChevronRight, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useSidebar } from '@/hooks/useSidebar';
@@ -74,7 +75,7 @@ export default function Sidebar({
   const [query, setQuery] = useState('');
   const searching = Boolean(query.trim());
   const visible = filterWorkspaces(workspaces, query, workspaceTags, projectTags);
-  const running = new Set(Object.values(runningCommands || {}).map((job) => job.project?.path));
+  const running = new Set(Object.values(runningCommands || {}).flatMap((job) => runProjectPaths(job.project)));
   const tagsFor = (project) => projectTags?.[project.path] || [];
 
   function select(project) {

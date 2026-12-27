@@ -12,11 +12,6 @@ pub struct Editor {
     pub installed: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct EditorList {
-    pub editors: Vec<Editor>,
-}
-
 pub fn get_available_editors() -> Result<Vec<Editor>, String> {
     let mut editors = vec![
         Editor {

@@ -84,3 +84,24 @@ test('live Node settings replace or clear the cached version without overriding 
   assert.equal(resolve({}, { ...live, nodeVersion: null }).environment, 'system');
   assert.equal(resolve({ nodeVersion: '20' }, live).environment, '20');
 });
+
+test('automatic and system modes show the effective Node and its source without changing the choice', () => {
+  const defaultNode = { source: 'nvm', version: 'v22.14.0', bin: '/nvm/versions/node/v22.14.0/bin' };
+  const nodeInstallations = [{ version: 'v24.1.0', source: 'fnm', bin: '/fnm/node-versions/v24.1.0/installation/bin' }];
+  const live = { packageManager: 'npm', nodeVersion: null, defaultNode, nodeInstallations };
+  for (const choice of ['auto', 'system']) {
+    const result = resolve({ nodeVersion: choice }, live);
+    assert.equal(result.environmentChoice, choice);
+    assert.equal(result.environment, 'system');
+    assert.equal(result.resolvedNode, defaultNode);
+    assert.equal(result.environmentSource, '系统默认');
+    assert.equal(result.installableNode, null);
+  }
+  const pin = resolve({ nodeVersion: '24' }, live);
+  assert.equal(pin.environment, 'v24.1.0');
+  assert.equal(pin.resolvedNode, nodeInstallations[0]);
+  assert.equal(pin.environmentSource, '手动指定');
+  assert.equal(pin.installableNode, null);
+  assert.equal(resolve({ packageManager: 'bun' }, live).resolvedNode, null);
+  assert.equal(resolve({ nodeVersion: 'mise' }, live).resolvedNode, null);
+});

@@ -6,6 +6,13 @@ pub(crate) struct ProjectScript {
 }
 
 impl ProjectScript {
+    pub(crate) fn check_preview(self, expected: Option<&str>) -> Result<Self, String> {
+        if expected.is_some_and(|body| self.command["script"] != body) {
+            return Err("脚本内容已变化，请刷新项目，核对命令后再运行".into());
+        }
+        Ok(self)
+    }
+
     fn build<T>(
         &self,
         builder: fn(&str, &str, Option<&str>, &runtime::Executables) -> Result<T, String>,
@@ -29,12 +36,13 @@ impl ProjectScript {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn for_kitty(self) -> Result<(Value, Value, String), String> {
         let line = self.build(runtime::script_command)?;
         Ok((self.context.project, self.command, line))
     }
 
-    pub(super) fn for_terminal(self) -> Result<(Value, Value, CommandBuilder), String> {
+    pub(crate) fn for_terminal(self) -> Result<(Value, Value, CommandBuilder), String> {
         let cmd = self.build(runtime::pty_command)?;
         Ok((self.context.project, self.command, cmd))
     }
@@ -62,9 +70,7 @@ impl ScriptRunner {
         project_path: &str,
         script: &str,
     ) -> Result<ProjectScript, String> {
-        let path =
-            std::fs::canonicalize(project_path).map_err(|e| format!("项目路径不可用: {e}"))?;
-        let context = runtime::ProjectRuntime::load(database, &path)?
+        let context = runtime::ProjectRuntime::load(database, Path::new(project_path))?
             .ok_or("项目未添加到工作区，请先 add_workspace 或 refresh_workspace")?;
         let package = context.package.as_ref().map_err(Clone::clone)?;
         let script_body = package["scripts"][script]
@@ -81,12 +87,28 @@ impl ScriptRunner {
         script: &str,
         emit: EventSink,
     ) -> Result<ScriptRun, String> {
+        self.start_checked(database, project_path, script, None, emit)
+    }
+
+    pub(super) fn start_checked(
+        &self,
+        database: &Path,
+        project_path: &str,
+        script: &str,
+        expected: Option<&str>,
+        emit: EventSink,
+    ) -> Result<ScriptRun, String> {
         let path =
             std::fs::canonicalize(project_path).map_err(|e| format!("项目路径不可用: {e}"))?;
         let path = path.to_string_lossy().to_string();
         let lock = self.operation_lock(&path, script)?;
         let _operation = lock.lock().map_err(|e| e.to_string())?;
-        let request = Self::prepare_start(database, &path, script)?;
+        let _branch_guard = crate::modules::git::project_run_guard(Path::new(&path))?;
+        let request =
+            Self::prepare_start(database, project_path, script)?.check_preview(expected)?;
+        if request.context.project["path"] != path {
+            return Err("项目路径已变更，请重新打开项目".into());
+        }
         if let Some(run) = self
             .list(Some(&path), true)?
             .into_iter()
@@ -126,12 +148,19 @@ impl ScriptRunner {
             self.publish_run(id);
             return Ok(run);
         }
-        let prepared = Self::prepare_start(database, path, script)
+        let _branch_guard = crate::modules::git::project_run_guard(Path::new(path))?;
+        let original_path = original.project["sourcePath"].as_str().unwrap_or(path);
+        let prepared = Self::prepare_start(database, original_path, script)
+            .and_then(|request| {
+                if request.context.project["path"] != path {
+                    return Err("原项目路径已变更，请重新打开项目".into());
+                }
+                Ok(request)
+            })
             .and_then(ProjectScript::for_terminal)
-            .map_err(|error| {
+            .inspect_err(|error| {
                 entry.lock().unwrap().info.error = Some(error.clone());
                 self.publish_run(id);
-                error
             })?;
         {
             let mut record = entry.lock().unwrap();

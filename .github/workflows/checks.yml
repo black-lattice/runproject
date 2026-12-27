@@ -1,0 +1,65 @@
+name: 项目检查
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: 前端和原生测试 (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 40
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: 为测试项目安装 Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 准备项目独立的 Node 环境
+        run: node scripts/prepare-ci-node.mjs
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.30.3
+
+      - name: 将默认 Node.js 设为 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装前端依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 运行前端测试
+        shell: bash
+        run: node --test tests/*.test.js
+
+      - name: 构建前端
+        run: pnpm build
+
+      - name: 安装 Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 缓存 Rust 测试依赖
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - name: 运行原生测试和真实 Node 脚本启动、版本切换与重启测试
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked

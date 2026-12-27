@@ -6,7 +6,7 @@ use rmcp::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -238,14 +238,13 @@ fn apply_fields(task: &mut Value, fields: TaskFields, data: &Value) -> Result<()
     }
     if let Some(v) = fields.time {
         let parts: Vec<_> = v.split(':').collect();
-        if !v.is_empty()
-            && !(v.len() == 5
-                && parts.len() == 2
-                && parts[0].len() == 2
-                && parts[1].len() == 2
-                && parts[0].parse::<u8>().is_ok_and(|h| h < 24)
-                && parts[1].parse::<u8>().is_ok_and(|m| m < 60))
-        {
+        let valid_time = v.len() == 5
+            && parts.len() == 2
+            && parts[0].len() == 2
+            && parts[1].len() == 2
+            && parts[0].parse::<u8>().is_ok_and(|h| h < 24)
+            && parts[1].parse::<u8>().is_ok_and(|m| m < 60);
+        if !v.is_empty() && !valid_time {
             return Err("time 必须为 HH:mm 或空字符串".into());
         }
         task["time"] = json!(v);
@@ -323,14 +322,23 @@ fn record_mcp_activity(before: &Value, data: &mut Value) {
         .unwrap_or_default()
         .as_millis() as u64;
     if let Some(tasks) = data["tasks"].as_array_mut() {
+        let by_id: HashMap<_, _> = before["tasks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|task| (&task["id"], task))
+            .collect();
         for task in tasks {
-            let previous = before["tasks"]
-                .as_array()
-                .and_then(|items| items.iter().find(|item| item["id"] == task["id"]));
+            let previous = by_id.get(&task["id"]).copied();
             if previous == Some(task) {
                 continue;
             }
             let message = if previous.is_none() {
+                // New MCP tasks can start completed. Unlike historical imports,
+                // their completion time is known even without a predecessor.
+                if status(task) == "done" {
+                    task["completedAt"] = json!(now);
+                }
                 "通过 MCP 创建任务"
             } else if task["deleted"] == true {
                 "通过 MCP 移入垃圾桶"
@@ -422,24 +430,21 @@ impl RunProjectMcp {
                 let tx = db
                     .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                     .map_err(|e| e.to_string())?;
-                let mut data = if projects {
-                    storage::read_projects(&tx)?["data"].clone()
+                let result = if projects {
+                    let mut data = storage::read_projects(&tx)?["data"].take();
+                    let result = action(&mut data)?;
+                    storage::write_projects(&tx, &data)?;
+                    result
                 } else {
-                    let data = storage::read_productivity(&tx)?;
-                    if data["initialized"] != true {
+                    let current = storage::read_productivity_snapshot(&tx)?;
+                    if current.data["initialized"] != true {
                         return Err("任务数据正在初始化，请打开任务页后重试".into());
                     }
-                    data
-                };
-                let before = data.clone();
-                let mut result = action(&mut data)?;
-                if projects {
-                    storage::write_projects(&tx, &data)?;
-                } else {
-                    record_mcp_activity(&before, &mut data);
-                    storage::write_productivity(&tx, &data)?;
+                    let mut data = current.data.clone();
+                    let mut result = action(&mut data)?;
+                    record_mcp_activity(&current.data, &mut data);
+                    let stored = storage::write_productivity_changes(&tx, current, data)?;
                     if let Some(id) = result.get("task").and_then(|t| t.get("id")).cloned() {
-                        let stored = storage::read_productivity(&tx)?;
                         if let Some(task) = stored["tasks"]
                             .as_array()
                             .and_then(|tasks| tasks.iter().find(|task| task["id"] == id))
@@ -447,7 +452,8 @@ impl RunProjectMcp {
                             result["task"] = task.clone();
                         }
                     }
-                }
+                    result
+                };
                 tx.commit().map_err(|e| e.to_string())?;
                 notify(if projects {
                     "projects-changed"
@@ -891,6 +897,44 @@ impl ServerHandler for RunProjectMcp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn completion_time_is_returned_persisted_and_cleared_on_reopen() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("tasks.db");
+        let db = storage::open_database_path(&path).unwrap();
+        storage::write_productivity(&db, &json!({"tasks":[],"lists":[]})).unwrap();
+        let server = RunProjectMcp::new(path, Arc::new(|_| {}));
+        let fields =
+            serde_json::from_value(json!({"title":"通过 MCP 完成","status":"done"})).unwrap();
+        let created = server
+            .create_task(Parameters(fields))
+            .await
+            .unwrap()
+            .structured_content
+            .unwrap();
+        let id = created["task"]["id"].clone();
+        assert!(created["task"]["completedAt"]
+            .as_i64()
+            .is_some_and(|at| at > 0));
+        for status in ["pending", "done", "in-progress", "done"] {
+            let args =
+                serde_json::from_value(json!({"id":id,"changes":{"status":status}})).unwrap();
+            let result = server
+                .update_task(Parameters(args))
+                .await
+                .unwrap()
+                .structured_content
+                .unwrap();
+            let task = &result["task"];
+            assert_eq!(task, &storage::read_productivity(&db).unwrap()["tasks"][0]);
+            if status == "done" {
+                assert!(task["completedAt"].as_i64().is_some_and(|at| at > 0));
+            } else {
+                assert!(task.get("completedAt").is_none());
+            }
+        }
+    }
 
     #[tokio::test]
     async fn legacy_status_fields_agree_in_task_filters_and_list_counts() {

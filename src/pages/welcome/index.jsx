@@ -20,6 +20,22 @@ import TodoRow from "./TodoRow";
 import TodoSidebar from "./TodoSidebar";
 import "./todo.css";
 
+// Keep new drafts in this window only, across route unmounts. Group IDs already
+// distinguish today/night, other views, and individual lists ("list:<name>").
+const drafts = new Map();
+let activeDraftGroup = null;
+
+function rememberDraft(draft, active) {
+  if (draft.title || draft.detail) drafts.set(draft.group, draft);
+  else drafts.delete(draft.group);
+  activeDraftGroup = active && drafts.has(draft.group) ? draft.group : null;
+}
+
+function discardDraft(group) {
+  drafts.delete(group);
+  if (activeDraftGroup === group) activeDraftGroup = null;
+}
+
 function AddButton({ onClick, disabled, size = 19 }) {
   return (
     <button
@@ -59,11 +75,15 @@ export default function TodoPage() {
   const loading = syncStatus === "loading";
   const failed = syncStatus === "error";
   const disabled = loading || failed;
-  const [selected, setSelected] = useState(null);
-  const [editor, setEditor] = useState(null);
+  const [selected, setSelected] = useState(() =>
+    activeDraftGroup === "night" ? "today" : activeDraftGroup,
+  );
+  const [editor, setEditor] = useState(() => {
+    const saved = drafts.get(activeDraftGroup);
+    return saved ? { ...saved, key: 0 } : null;
+  });
   const [notice, setNotice] = useState(null);
   const composer = useRef(null);
-  const suspended = useRef(new Map());
   const editorKey = useRef(0);
   const content = useRef(null);
   const folder = selected?.startsWith("list:")
@@ -107,8 +127,8 @@ export default function TodoPage() {
       setSelected("inbox");
       group = "inbox";
     }
-    const saved = !item && suspended.current.get(group);
-    if (saved) suspended.current.delete(group);
+    const saved = !item && drafts.get(group);
+    if (saved) activeDraftGroup = group;
     const draft = saved || todoDraft(item, today, group, folder?.name);
     setEditor({ ...draft, key: ++editorKey.current });
   }
@@ -142,6 +162,7 @@ export default function TodoPage() {
 
   function save(draft) {
     updateData((data) => saveTodoDraft(data, draft, today));
+    if (!draft.source) discardDraft(draft.group);
     setEditor(null);
   }
 
@@ -170,7 +191,11 @@ export default function TodoPage() {
   }
 
   function renderGroup(id, items) {
-    const editingHere = editor?.group === id;
+    // A list can disappear via MCP while away. Keep the form reachable and
+    // preserve its original destination until the user picks a valid list.
+    const missingList = !editor?.source && editor?.group.startsWith("list:") &&
+      !folders.has(editor.group.slice(5));
+    const editingHere = editor?.group === id || (missingList && id === current);
     const adding = editingHere && !editor.source;
     // 托盘在编辑期间改变状态时，保留已打开的编辑器和输入内容。
     const source = editingHere && editor.source;
@@ -183,10 +208,11 @@ export default function TodoPage() {
         initial={editor}
         folders={folders}
         disabled={disabled}
+        onDraftChange={(draft) => rememberDraft(draft, true)}
         onSave={save}
         onCancel={(draft) => {
-          if (draft && (draft.title || draft.detail))
-            suspended.current.set(id, draft);
+          if (draft) rememberDraft(draft, false);
+          else if (!editor.source) discardDraft(editor.group);
           setEditor(null);
         }}
       />

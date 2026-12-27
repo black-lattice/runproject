@@ -9,7 +9,10 @@
 pub mod branch;
 
 pub use branch::{
-    __cmd__create_worktree, __cmd__list_branches, __cmd__list_worktrees, __cmd__remove_worktree,
-    __cmd__switch_branch, create_worktree, list_branches, list_worktrees, remove_worktree,
-    switch_branch,
+    __cmd__create_worktree, __cmd__list_branches, __cmd__list_worktrees,
+    __cmd__preview_worktree_removal, __cmd__remove_worktree, __cmd__switch_branch, create_worktree,
+    list_branches, list_worktrees, preview_worktree_removal, remove_worktree, switch_branch,
 };
+
+mod guard;
+pub(crate) use guard::project_run_guard;

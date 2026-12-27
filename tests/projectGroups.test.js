@@ -62,3 +62,30 @@ test('duplicate project paths only appear once within the same workspace', () =>
   const [{ projects }] = filterWorkspaces(spaces, '');
   assert.deepEqual(projects, [{ path: '/work/app', name: 'Updated' }]);
 });
+
+test('a # token searches the tags only, ordinary terms still match text', () => {
+  assert.equal(matchWords('dev #开发')('dev', 'echo #开发', ['发布']), false);
+  assert.equal(matchWords('dev #开发')('dev', 'vite', ['开发调试']), true);
+  const workspace = { name: '测试', path: '/a', projects: [
+    { path: '/a/dev', name: 'dev' }, { path: '/a/#开发', name: 'dev' },
+  ] };
+  const results = filterWorkspaces([workspace], 'dev #团队 #开发', { '/a': ['团队'] }, { '/a/dev': ['开发'] });
+  assert.deepEqual(results[0].projects.map(p => p.path), ['/a/dev']);
+});
+
+test('quick search distinguishes equal script names and paths, and combines all tag levels', async () => {
+  const { paletteItems } = await import('../src/components/ProjectDetails/projectGroups.js');
+  const workspace = (name) => ({
+    name, path: '/' + name,
+    projects: [{ path: '/' + name + '/app', name: 'app', commands: [{ name: 'dev', script: 'vite' }] }],
+  });
+  const spaces = [workspace('one'), workspace('two'), workspace('one')];
+  const commands = paletteItems(spaces, 'dev');
+  assert.equal(commands.length, 2);
+  assert.equal(new Set(commands.map(c => c.location)).size, 2);
+  assert.match(commands[0].location, /one.*app/);
+  const found = paletteItems(spaces, '#团队 app #前端 #调试 vite',
+    { '/two': ['团队'] }, { '/two/app': ['前端'] }, { '/two/app::dev': ['调试'] });
+  assert.deepEqual(found.map(c => c.id), ['command:/two/app:dev']);
+  assert.deepEqual(paletteItems(spaces, '#dev'), []);
+});

@@ -25,21 +25,33 @@ export function resolveProjectRuntime(project, preference, detected, installed) 
   const miseConfig = detected ? detected.miseConfig : project.miseConfig;
   const environmentChoice = preference.nodeVersion || 'auto';
   const projectNode = detected && 'nodeVersion' in detected ? detected.nodeVersion : project.nodeVersion;
+  const installations = detected?.nodeInstallations ?? [];
+  const versions = detected?.nodeInstallations
+    ? [...new Set(installations.map(item => item.version).filter(Boolean))]
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+    : installed;
   let automatic = 'system';
   if (miseConfig && detected?.miseAvailable) {
     automatic = 'mise';
   } else if (packageManager !== 'bun' && projectNode && !isNodeRange(projectNode) && !['mise', 'auto'].includes(projectNode)) {
-    automatic = matchingVersion(projectNode, installed);
+    automatic = matchingVersion(projectNode, versions);
   }
-  const environment = environmentChoice === 'auto' ? automatic : matchingVersion(environmentChoice, installed);
+  const environment = environmentChoice === 'auto' ? automatic : matchingVersion(environmentChoice, versions);
   const missingBun = packageManager === 'bun' && environment !== 'mise' && detected?.bunAvailable === false;
   const missingMise = environment === 'mise' && detected?.miseAvailable === false;
   const installableNode = packageManager !== 'bun' && nodeVersion.test(environment)
-    && !installed.includes(environment) ? environment : null;
+    && !versions.includes(environment) ? environment : null;
+  const resolvedNode = environment === 'system'
+    ? packageManager === 'bun' ? null : detected?.defaultNode ?? null
+    : installations.find(item => item.version === environment) ?? null;
+  const environmentSource = environment === 'mise' ? miseConfig || 'mise'
+    : environmentChoice !== 'auto' && environment !== 'system' ? '手动指定'
+    : environment !== 'system' ? '项目配置' : '系统默认';
 
   return {
     detectedManager, managerChoice, packageManager,
     automatic, environmentChoice, environment, installableNode,
+    resolvedNode, environmentSource, versions,
     miseConfig, miseAvailable: detected?.miseAvailable, missingBun, missingMise,
   };
 }

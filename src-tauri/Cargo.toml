@@ -1,6 +1,6 @@
 [package]
 name = "runproject"
-version = "0.1.19"
+version = "0.1.20"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
@@ -37,7 +37,7 @@ rmcp = { version = "=3.3.0", features = ["transport-streamable-http-server"] }
 # Keep code generation aligned with the SDK's schema API.
 rmcp-macros = "=3.3.0"
 axum = "0.8"
-tokio = { version = "1", features = ["net", "rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["net", "rt-multi-thread", "macros", "sync"] }
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]

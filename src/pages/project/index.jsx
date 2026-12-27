@@ -1,3 +1,4 @@
+import { isBranchBusy } from '@/store/useBranchState';
 import { flushProjectData } from '@/store/dataSync';
 import { useEffect, useCallback, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
@@ -16,9 +17,7 @@ function ProjectPage() {
 		workspaces,
 		selectedProject,
 		isLoading,
-		runningCommand,
 		runningCommands,
-		projectTerminals,
 		collapsedWorkspaces,
 		useKittenRemote,
 		terminalType,
@@ -28,18 +27,13 @@ function ProjectPage() {
 		setWorkspaces,
 		setSelectedProject,
 		setIsLoading,
-		setRunningCommand,
 		setCommandRunning,
-		clearCommandRunning,
-		incrementCommandCounter,
-		updateProjectTerminal,
-		clearProjectTerminal,
+		clearRunningCommandBySessionId,
 		toggleWorkspaceCollapse,
 		normalizeWorkspace,
 		setNodeVersionsCache,
 		setWorkspaceTags,
 		setProjectTags,
-		setCommandTags
 	} = useAppStore();
 
 	const { toast } = useToast();
@@ -63,25 +57,6 @@ function ProjectPage() {
 		});
 	};
 
-	const clearCacheAndReload = () => {
-		if (confirm('确定要清除所有缓存并重新加载吗？这将刷新所有工作区数据。')) {
-			localStorage.removeItem('nodejs-workspaces');
-			localStorage.removeItem('nodejs-workspaces-version');
-			if (isTauri()) {
-				invoke('clear_project_data').catch(error => {
-					console.error('清理 SQLite 项目数据失败:', error);
-				});
-			}
-			toast({
-				title: '缓存已清除',
-				description: '页面将重新加载'
-			});
-			setTimeout(() => {
-				location.reload();
-			}, 1000);
-		}
-	};
-
 	useEffect(() => {
 		const handleKeyPress = event => {
 			if (event.defaultPrevented || event.target?.closest?.('.xterm, .tray-panel')) return;
@@ -96,14 +71,6 @@ function ProjectPage() {
 			if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
 				event.preventDefault();
 				setCommandPaletteOpen(true);
-			}
-			if (
-				(event.ctrlKey || event.metaKey) &&
-				event.shiftKey &&
-				event.key.toLowerCase() === 'c'
-			) {
-				event.preventDefault();
-				clearCacheAndReload();
 			}
 		};
 
@@ -170,8 +137,13 @@ function ProjectPage() {
 
 			const workspace = await invoke('add_workspace', { path });
 			const normalizedWorkspace = normalizeWorkspace(workspace);
-			const newWorkspaces = [...currentWorkspaces, normalizedWorkspace];
-			saveWorkspaces(newWorkspaces);
+			// 扫描期间可能有其他导入、移除或 MCP 更新。
+			const latest = useAppStore.getState().workspaces;
+			if (latest.some(item => item.path === normalizedWorkspace.path)) {
+				toast({ title: '工作区已存在', description: normalizedWorkspace.name });
+				return;
+			}
+			saveWorkspaces([...latest, normalizedWorkspace]);
 			toast({
 				title: '添加成功',
 				description: `已添加工作区“${normalizedWorkspace.name}”`,
@@ -213,7 +185,7 @@ function ProjectPage() {
 		if (
 			currentSelectedProject &&
 			workspaceToRemove.projects?.some(
-				p => p.name === currentSelectedProject.name
+				p => p.path === currentSelectedProject.path
 			)
 		) {
 			setSelectedProject(null);
@@ -297,92 +269,20 @@ function ProjectPage() {
 	};
 
 	const stopProjectCommand = async (project, command) => {
-		if (!project || !command) return;
-		const commandKey = getCommandKey(project, command);
-		const commandState = runningCommands?.[commandKey];
-		if (!commandState) return;
-        if (commandState.id?.startsWith('script-')) {
-            try {
-                const run = await invoke('stop_project_script', { runId: commandState.id });
-                toast({ title: run.status === 'stopping' ? '脚本正在停止' : '脚本已停止' });
-            } catch (error) {
-                toast({ title: '停止失败', description: String(error), variant: 'destructive' });
-            }
-            return;
-        }
-
-
+		const entry = useAppStore.getState().runningCommands[getCommandKey(project, command)];
+		if (!entry) return;
 		try {
-			const projectName = project.name;
-			let result;
-
-			if (terminalType === 'builtin') {
-				const ctrlC = '\x03';
-				const encoded = btoa(ctrlC);
-				await invoke('write_to_terminal', {
-					sessionId: commandState.id,
-					data: encoded
-				});
-				result = '已发送停止信号';
-			} else {
-				result = await invoke('terminate_command', {
-					commandId: commandState.id
-				});
+			if (entry.id.startsWith('script-')) {
+				const run = await invoke('stop_project_script', { runId: entry.id });
+				toast({ title: run.status === 'stopping' ? '脚本正在停止' : '脚本已停止' });
+				return;
 			}
-
-			const existingTerminal = projectTerminals[projectName];
-			if (
-				existingTerminal &&
-				existingTerminal.lastCommandId === commandState.id
-			) {
-				updateProjectTerminal(projectName, {
-					...existingTerminal,
-					isBusy: false,
-					currentCommand: null
-				});
-			}
-
-			clearCommandRunning(commandKey);
-			if (
-				runningCommand &&
-				runningCommand.id === commandState.id &&
-				runningCommand.project?.name === projectName
-			) {
-				setRunningCommand(null);
-			}
-			toast({
-				title: '命令停止',
-				description: result || `已停止命令: ${command.name}`,
-				variant: 'default'
-			});
+			// The terminal preference may have changed since launch.
+			await invoke('terminate_command', { commandId: entry.id });
+			clearRunningCommandBySessionId(entry.id);
+			toast({ title: '命令已停止' });
 		} catch (error) {
-			console.error('停止命令失败:', error);
-
-			const projectName = project.name;
-			const existingTerminal = projectTerminals[projectName];
-			if (
-				existingTerminal &&
-				existingTerminal.lastCommandId === commandState.id
-			) {
-				updateProjectTerminal(projectName, {
-					...existingTerminal,
-					isBusy: false,
-					currentCommand: null
-				});
-			}
-			clearCommandRunning(commandKey);
-			if (
-				runningCommand &&
-				runningCommand.id === commandState.id &&
-				runningCommand.project?.name === projectName
-			) {
-				setRunningCommand(null);
-			}
-			toast({
-				title: '停止失败',
-				description: `停止命令失败: ${error}`,
-				variant: 'destructive'
-			});
+			toast({ title: '停止失败', description: String(error), variant: 'destructive' });
 		}
 	};
 
@@ -418,144 +318,52 @@ function ProjectPage() {
 		[setNodeVersionsCache]
 	);
 
-	const executeInBuiltinTerminal = async (project, command) => {
-        try {
-            const run = await invoke('start_project_script', { projectPath: project.path, script: command.name });
-            openProjectTerminal({ id: run.id, title: `${project.name}-${command.name}`, cwd: project.path });
-            toast({ title: '脚本已启动', description: `在内置终端中执行: ${command.name}` });
-        } catch (error) {
-            toast({ title: '执行失败', description: String(error), variant: 'destructive' });
-        }
-    };
-
 	const executeProjectCommand = async (project, command) => {
+		const projectPath = project.path;
+		if (isBranchBusy(projectPath)) {
+			toast({ title: '正在更新分支和脚本，请稍后再试' });
+			return;
+		}
+
 		try {
 			await flushProjectData();
 		} catch (error) {
 			toast({ title: '项目设置尚未保存', description: String(error), variant: 'destructive' });
 			return;
 		}
-		if (terminalType === 'builtin') {
-			return executeInBuiltinTerminal(project, command);
+
+		const commandKey = getCommandKey(project, command);
+		const existing = useAppStore.getState().runningCommands[commandKey];
+		if (existing && !existing.id.startsWith('script-')) {
+			toast({ title: '这条命令已在 Kitty 中运行' });
+			return;
+		}
+		const expectedScript = command.script;
+		if (terminalType === 'builtin' || existing) {
+			try {
+				const run = await invoke('start_project_script', { projectPath, script: command.name, expectedScript });
+				openProjectTerminal({ id: run.id, title: project.name + '-' + command.name, cwd: projectPath });
+			} catch (error) {
+				toast({ title: '执行失败', description: String(error), variant: 'destructive' });
+			}
+			return;
 		}
 
-		const projectName = project.name;
-		const existingTerminal = projectTerminals[projectName];
-		const shouldReuseTerminal = Boolean(existingTerminal) && !useKittenRemote;
-		const commandId = useKittenRemote
-			? `${projectName}-kitty`
-			: `${projectName}-${command.name}-${Date.now()}`;
-		const commandKey = getCommandKey(project, command);
-
-		const runBackendCommand = async commandFunction =>
-			invoke(commandFunction, {
+		const commandId = 'kitty-' + crypto.randomUUID();
+		setCommandRunning(commandKey, { project, command, id: commandId });
+		try {
+			const action = useKittenRemote ? 'execute_command_with_kitten' : 'execute_command_in_kitty';
+			await invoke(action, {
 				commandId,
-				workingDir: project.path,
+				workingDir: projectPath,
 				command: command.name,
 				projectName: project.name,
-				commandName: command.name
+				expectedScript
 			});
-
-		const releaseTerminalState = () => {
-			clearProjectTerminal(projectName);
-			setRunningCommand(null);
-			clearCommandRunning(commandKey);
-		};
-
-		if (shouldReuseTerminal) {
-			if (existingTerminal.isBusy) {
-				toast({
-					title: '命令执行中',
-					description: `项目 "${projectName}" 的终端正在执行命令 "${existingTerminal.currentCommand}"，请稍候重试`,
-					variant: 'default'
-				});
-				return;
-			}
-
-			updateProjectTerminal(projectName, {
-				...existingTerminal,
-				isBusy: true,
-				currentCommand: command.name,
-				lastCommandId: commandId
-			});
-			setRunningCommand({ project, command, id: commandId });
-			setCommandRunning(commandKey, { project, command, id: commandId });
-
-			try {
-				const result = await runBackendCommand('execute_command_in_kitty');
-
-				if (result.success) {
-					toast({
-						title: '命令启动',
-						description: `在现有终端中启动命令: ${command.name}`,
-						variant: 'default'
-					});
-					return;
-				}
-
-				throw new Error(result.error || '终端返回错误');
-			} catch (error) {
-				updateProjectTerminal(projectName, {
-					...existingTerminal,
-					isBusy: false,
-					currentCommand: null,
-					lastCommandId: null
-				});
-				setRunningCommand(null);
-				clearCommandRunning(commandKey);
-				console.error('在终端中执行命令失败:', error);
-				toast({
-					title: '执行失败',
-					description: `在终端中执行命令失败: ${error.message || error}`,
-					variant: 'destructive'
-				});
-				return;
-			}
-		}
-
-		toast({
-			title: '正在启动',
-			description: `正在为项目 "${projectName}" 创建新的kitty终端执行: ${command.name}`,
-			variant: 'default'
-		});
-
-		const newTerminal = {
-			isBusy: true,
-			currentCommand: command.name,
-			lastCommandId: commandId,
-			createdAt: Date.now()
-		};
-
-		updateProjectTerminal(projectName, newTerminal);
-		setRunningCommand({ project, command, id: commandId });
-		setCommandRunning(commandKey, { project, command, id: commandId });
-
-		const commandFunction = useKittenRemote
-			? 'execute_command_with_kitten'
-			: 'execute_command_in_kitty';
-
-		try {
-			console.log('commandFunction', commandFunction);
-			const result = await runBackendCommand(commandFunction);
-
-			if (result.success) {
-				toast({
-					title: '启动成功',
-					description: `已在新kitty终端中启动命令: ${command.name}`,
-					variant: 'default'
-				});
-				return;
-			}
-
-			throw new Error(result.error || '终端返回错误');
+			toast({ title: '已在 Kitty 中启动命令', description: command.name });
 		} catch (error) {
-			releaseTerminalState();
-			console.error('执行命令失败:', error);
-			toast({
-				title: '执行失败',
-				description: `执行命令失败: ${error.message || error}`,
-				variant: 'destructive'
-			});
+			clearRunningCommandBySessionId(commandId);
+			toast({ title: '执行失败', description: String(error), variant: 'destructive' });
 		}
 	};
 
@@ -596,6 +404,9 @@ function ProjectPage() {
 				open={commandPaletteOpen}
 				onOpenChange={setCommandPaletteOpen}
 				workspaces={workspaces}
+				workspaceTags={workspaceTags}
+				projectTags={projectTags}
+				commandTags={commandTags}
 				onSelectProject={setSelectedProject}
 				onRunCommand={executeProjectCommand}
 			/>

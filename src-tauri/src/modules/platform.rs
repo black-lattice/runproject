@@ -1,13 +1,13 @@
-use std::env;
-use std::path::Path;
 use std::process::Command;
+#[cfg(not(windows))]
+use std::{env, path::Path};
 
 pub fn build_shell_command(command: &str) -> Command {
     #[cfg(target_os = "windows")]
     {
         let mut cmd = Command::new("powershell.exe");
         cmd.arg("-NoProfile").arg("-Command").arg(command);
-        return cmd;
+        cmd
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -30,7 +30,7 @@ pub fn build_shell_command(command: &str) -> Command {
             cmd.arg("-c");
         }
         cmd.arg(command);
-        return cmd;
+        cmd
     }
 }
 
@@ -41,7 +41,7 @@ pub fn open_path(path: &str) -> Result<String, String> {
             .arg(path)
             .spawn()
             .map_err(|e| format!("Failed to open folder: {}", e))?;
-        return Ok(format!("Opened: {}", path));
+        Ok(format!("Opened: {}", path))
     }
 
     #[cfg(target_os = "macos")]
@@ -50,7 +50,7 @@ pub fn open_path(path: &str) -> Result<String, String> {
             .arg(path)
             .spawn()
             .map_err(|e| format!("Failed to open folder: {}", e))?;
-        return Ok(format!("Opened: {}", path));
+        Ok(format!("Opened: {}", path))
     }
 
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
@@ -59,6 +59,6 @@ pub fn open_path(path: &str) -> Result<String, String> {
             .arg(path)
             .spawn()
             .map_err(|e| format!("Failed to open folder: {}", e))?;
-        return Ok(format!("Opened: {}", path));
+        Ok(format!("Opened: {}", path))
     }
 }

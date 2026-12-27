@@ -257,14 +257,17 @@ function mount(name, extra = {}) {
   ).code;
   const hooks = [];
   let index;
-  const jsx = (type, props) =>
-    typeof type === "function" ? type(props) : { type, props };
+  const jsx = (type, props) => {
+    if (type === "div" && props.ref) props.ref.current ??= { scrollTop: 0 };
+    return typeof type === "function" ? type(props) : { type, props };
+  };
   const modules = {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     react: {
       useState(initial) {
         const slot = index++;
-        if (!(slot in hooks)) hooks[slot] = initial;
+        if (!(slot in hooks))
+          hooks[slot] = typeof initial === "function" ? initial() : initial;
         return [
           hooks[slot],
           (value) => {
@@ -303,10 +306,13 @@ function mount(name, extra = {}) {
     exports: module.exports,
     require: (name) => modules[name],
   });
-  return (props) => {
+  const render = (props) => {
     index = 0;
     return module.exports.default(props);
   };
+  // Route changes discard React hook state while the module stays loaded.
+  render.remount = () => { hooks.length = 0; };
+  return render;
 }
 
 function find(node, label) {
@@ -323,8 +329,8 @@ function find(node, label) {
   return find(node.props.children, label);
 }
 
-function page(initialTasks = []) {
-  let data = { tasks: initialTasks, lists: [] };
+function page(initialTasks = [], lists = []) {
+  let data = { tasks: initialTasks, lists };
   let splitView = false;
   const component = mount("index", {
     "@/hooks/useSidebar": {
@@ -361,7 +367,7 @@ function page(initialTasks = []) {
     editorRef = editor?.ref;
     return tree;
   }
-  return { render, tasks: () => data.tasks };
+  return { render, tasks: () => data.tasks, remount: component.remount };
 }
 
 function composer(props) {
@@ -375,6 +381,7 @@ function composer(props) {
       form: form.props,
       note: find(form, "备注"),
       plan: find(form, "安排时间"),
+      list: find(form, "选择清单"),
     };
   }
   return {
@@ -438,6 +445,112 @@ test("空白失焦收起，Esc 收起后保留草稿，取消则丢弃，选词�
   find({ props: resumed.render().form }, "取消").onClick();
   assert.equal(open().render().title.value, "");
   assert.equal(app.tasks().length, 0);
+});
+
+test("离开顶栏再返回时恢复新建草稿，提交成功后不再重复出现", () => {
+  const app = page([], [["工作", "0"]]);
+  find(app.render(), "添加待办").onClick();
+  const entry = composer(find(app.render(), "editor"));
+  entry.type("写一半");
+  entry.render().note.onChange({ target: { value: "第二行" } });
+  entry.render().plan.onChange({ target: { value: "later" } });
+  entry.render().list.onChange({ target: { value: "工作" } });
+  entry.blur();
+  app.remount();
+  const restored = composer(find(app.render(), "editor"));
+  assert.equal(app.tasks().length, 0);
+  assert.equal(restored.render().title.value, "写一半");
+  assert.equal(restored.render().note.value, "第二行");
+  assert.equal(restored.render().plan.value, "later");
+  assert.equal(restored.render().list.value, "工作");
+  restored.press("Enter");
+  app.remount();
+  assert.equal(find(app.render(), "editor"), undefined);
+  assert.equal(app.tasks().length, 1);
+  assert.equal(app.tasks()[0].list, "工作");
+  find(app.render(), "添加待办").onClick();
+  assert.equal(find(app.render(), "editor").initial.title, "");
+});
+
+test("视图与同名清单的草稿独立，Esc 暂存，取消只移除当前草稿", () => {
+  const app = page([], [["today", "0"]]);
+  const open = () => {
+    find(app.render(), "添加待办").onClick();
+    return composer(find(app.render(), "editor"));
+  };
+  const view = open();
+  view.type("今天视图");
+  view.render();
+  find(app.render(), "sidebar").onChoose("list:today");
+  const list = open();
+  assert.equal(list.render().title.value, "");
+  list.type("同名清单");
+  list.press("Escape");
+  app.remount();
+  assert.equal(find(app.render(), "editor"), undefined);
+  assert.equal(open().render().title.value, "今天视图");
+  find(app.render(), "sidebar").onChoose("list:today");
+  assert.equal(open().render().title.value, "同名清单");
+  app.remount();
+  assert.equal(find(app.render(), "sidebar").current, "list:today");
+  const resumed = composer(find(app.render(), "editor"));
+  find({ props: resumed.render().form }, "取消").onClick();
+  app.remount();
+  assert.equal(find(app.render(), "editor"), undefined);
+  find(app.render(), "sidebar").onChoose("list:today");
+  assert.equal(open().render().title.value, "");
+  find(app.render(), "sidebar").onChoose("today");
+  assert.equal(open().render().title.value, "今天视图");
+});
+
+test("只填备注及提交校验失败的草稿都能跨页面继续填写", () => {
+  const app = page();
+  find(app.render(), "添加待办").onClick();
+  const entry = composer(find(app.render(), "editor"));
+  entry.render().note.onChange({ target: { value: "只有备注" } });
+  app.remount();
+  const restored = composer(find(app.render(), "editor"));
+  assert.equal(restored.render().note.value, "只有备注");
+  restored.type("长".repeat(334));
+  restored.press("Enter");
+  app.remount();
+  assert.equal(find(app.render(), "editor").initial.title.length, 334);
+  assert.equal(app.tasks().length, 0);
+});
+
+test("分栏今晚草稿恢复到今晚，切到白天不会沿用", () => {
+  const app = page();
+  find(app.render(), "分栏视图").onClick();
+  const night = find(app.render(), "今晚");
+  find(night.children, "添加待办").onClick();
+  const entry = composer(find(app.render(), "editor"));
+  entry.type("晚上继续");
+  app.remount();
+  assert.equal(find(app.render(), "sidebar").current, "today");
+  const saved = find(app.render(), "editor");
+  assert.equal(saved.initial.group, "night");
+  assert.equal(saved.initial.plan, "night");
+  assert.equal(saved.initial.title, "晚上继续");
+  composer(saved).press("Escape");
+  find(app.render(), "添加待办").onClick();
+  assert.equal(find(app.render(), "editor").initial.title, "");
+});
+
+test("切页期间清单被移除，原稿可改存到新清单，不擅自创建任务", () => {
+  const lists = [["原清单", "0"], ["其他", "0"]];
+  const app = page([], lists);
+  find(app.render(), "sidebar").onChoose("list:原清单");
+  find(app.render(), "添加待办").onClick();
+  composer(find(app.render(), "editor")).type("这条保留");
+  lists.shift();
+  app.remount();
+  const restored = composer(find(app.render(), "editor"));
+  restored.press("Enter");
+  assert.equal(app.tasks().length, 0);
+  restored.render().list.onChange({ target: { value: "其他" } });
+  restored.press("Enter");
+  assert.equal(app.tasks()[0].title, "这条保留");
+  assert.equal(app.tasks()[0].list, "其他");
 });
 
 test("空白、选词、换行、按住回车和同步不可用时均不新增", () => {

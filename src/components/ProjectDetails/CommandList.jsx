@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { useScriptRunStore } from '@/store/useScriptRunStore';
-import { isActiveRun } from '@/utils/scriptRuns';
+import { isActiveRun, runMatchesProject } from '@/utils/scriptRuns';
 import { byPrimaryTag, matchWords } from './projectGroups';
 import CommandCard from './CommandCard';
 
 export default function CommandList({
   project,
   runningCommands,
+  runningDisabled,
   commands,
   onExecuteCommand,
   onStopCommand,
@@ -19,14 +20,14 @@ export default function CommandList({
   const runs = useScriptRunStore((state) => state.runs);
   const active = new Map(
     runs
-      .filter((run) => isActiveRun(run) && run.project.path === project.path)
+      .filter((run) => isActiveRun(run) && runMatchesProject(run, project.path))
       .map((run) => [run.command.name, run]),
   );
   const keyFor = (command) => `${project.path}::${command.name}`;
   const tagsFor = (command) => commandTags?.[keyFor(command)] || [];
   const matches = matchWords(query);
   const visible = commands.filter((command) =>
-    matches(command.name, command.script, ...tagsFor(command)),
+    matches(command.name, command.script, tagsFor(command)),
   );
   const groups = byPrimaryTag(visible, tagsFor);
 
@@ -104,6 +105,7 @@ export default function CommandList({
                 project={project}
                 command={command}
                 run={active.get(command.name)}
+                runningDisabled={runningDisabled}
                 running={Boolean(runningCommands?.[keyFor(command)])}
                 onExecuteCommand={onExecuteCommand}
                 onStopCommand={onStopCommand}

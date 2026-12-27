@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { flushProjectData } from '@/store/dataSync';
 import { useAppStore } from '@/store/useAppStore';
 import { useScriptRunStore } from '@/store/useScriptRunStore';
-import { isActiveRun, runDuration, runStatusLabel } from '@/utils/scriptRuns';
+import { findRunProject, isActiveRun, runDuration, runStatusLabel } from '@/utils/scriptRuns';
 import { openProjectTerminal } from '@/store/useTerminalPanelStore';
 import { useToast } from '@/hooks/use-toast';
 import './styles.css';
@@ -19,7 +19,7 @@ function openLog(run) {
   });
 }
 
-export function RunControls({ run, compact = false }) {
+export function RunControls({ run, compact = false, restartDisabled = false }) {
   const { toast } = useToast();
   const operation = useScriptRunStore((state) => state.pending[run.id]);
   const error = useScriptRunStore((state) => state.error);
@@ -71,7 +71,7 @@ export function RunControls({ run, compact = false }) {
         <button
           type="button"
           className={button}
-          disabled={busy || Boolean(error)}
+          disabled={restartDisabled || busy || Boolean(error)}
           onClick={() => handleAction('restart')}
           aria-label={`${restart} ${name}`}
           title={restart}
@@ -119,9 +119,7 @@ export default function ScriptRuns() {
 
   const renderRun = (run) => {
     const operation = pending[run.id];
-    const currentProject = workspaces
-      .flatMap((workspace) => workspace.projects || [])
-      .find((project) => project.path === run.project.path);
+    const currentProject = findRunProject(workspaces, run);
     const message = actionErrors[run.id] || run.error;
     const label =
       operation === 'restart' ? '重启中' : operation === 'stop' ? '停止中' : runStatusLabel(run);
@@ -138,14 +136,14 @@ export default function ScriptRuns() {
               className="script-run-project"
               disabled={!currentProject}
               onClick={() => setSelectedProject(currentProject)}
-              title={run.project.path}
+              title={currentProject?.path || run.project.path}
             >
               {run.project.name}
             </button>
             <code>{run.command.name}</code>
           </div>
-          <span className="script-run-path" title={run.project.path}>
-            {run.project.path}
+          <span className="script-run-path" title={currentProject?.path || run.project.path}>
+            {currentProject?.path || run.project.path}
           </span>
           {message && (
             <p className="script-run-error" role="alert">

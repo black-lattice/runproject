@@ -1,8 +1,8 @@
+use super::history::{output_chunk, MAX_LOG};
 use super::session::{TerminalConfig, TerminalSession};
 use crate::modules::script_runner::RUNNER;
 use base64::{engine::general_purpose, Engine as _};
 use lazy_static::lazy_static;
-use serde_json;
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::{Arc, Mutex};
@@ -13,7 +13,6 @@ lazy_static! {
         Arc::new(Mutex::new(HashMap::new()));
 }
 
-const MAX_BUFFER_SIZE: usize = 1024 * 1024 * 2; // 2 MB
 const COMMAND_DONE_MARKER: &str = "__RUNPROJECT_CMD_DONE__:";
 
 #[tauri::command]
@@ -47,11 +46,26 @@ pub async fn create_terminal_session(
     let id = session_id.clone();
 
     // 先注册再读取。登录脚本可能立即退出，不能让 EOF 先移除会话再被写回。
-    SESSIONS
-        .lock()
-        .map_err(|e| format!("获取锁失败: {}", e))?
-        .insert(session_id.clone(), session);
+    let registered = {
+        let mut sessions = SESSIONS.lock().map_err(|e| e.to_string())?;
+        if let std::collections::hash_map::Entry::Vacant(slot) = sessions.entry(session_id.clone())
+        {
+            slot.insert(session.clone());
+            true
+        } else {
+            false
+        }
+    };
+    if !registered {
+        tauri::async_runtime::spawn_blocking(move || session.terminate())
+            .await
+            .map_err(|e| e.to_string())??;
+        return Err("终端会话已存在".into());
+    }
 
+    let (drained, reader_done) = std::sync::mpsc::channel();
+    let monitor_app = app.clone();
+    let monitor_id = session_id.clone();
     std::thread::spawn(move || {
         let mut chunk = [0u8; 8192];
         let mut marker_carry = String::new();
@@ -60,28 +74,14 @@ pub async fn create_terminal_session(
                 Ok(0) => break,
                 Ok(n) => {
                     let data = &chunk[..n];
-                    let encoded = general_purpose::STANDARD.encode(data);
+                    let offset = buffer_handle.lock().unwrap().append(data);
                     let text = String::from_utf8_lossy(data);
                     emit_command_done_markers(&app, &id, &text, &mut marker_carry);
 
-                    {
-                        let data_to_store = if n > MAX_BUFFER_SIZE {
-                            &data[n - MAX_BUFFER_SIZE..]
-                        } else {
-                            data
-                        };
-                        let mut history = buffer_handle.lock().unwrap();
-                        let overflow = history
-                            .len()
-                            .saturating_add(data_to_store.len())
-                            .saturating_sub(MAX_BUFFER_SIZE);
-                        if overflow > 0 {
-                            history.drain(..overflow);
-                        }
-                        history.extend_from_slice(data_to_store);
-                    }
-
-                    if let Err(e) = app.emit(&format!("terminal-output-{}", id), encoded) {
+                    if let Err(e) = app.emit(
+                        &format!("terminal-output-{}", id),
+                        output_chunk(offset, data),
+                    ) {
                         // 前端暂时无法接收事件时仍要保留 PTY 和历史缓冲区。
                         eprintln!("发送数据失败: {}", e);
                     }
@@ -94,12 +94,53 @@ pub async fn create_terminal_session(
             }
         }
 
-        SESSIONS.lock().unwrap().remove(&id);
-        let _ = app.emit(&format!("terminal-closed-{}", id), ());
-        let _ = app.emit("terminal-closed", serde_json::json!({ "sessionId": id }));
+        let _ = drained.send(());
+    });
+
+    // 后代进程可能继续持有 PTY。以 Shell 的退出为准，给读线程留出发送末尾输出的时间。
+    std::thread::spawn(move || {
+        use std::time::Duration;
+        loop {
+            match session.reap(false) {
+                Ok(true) => break,
+                Ok(false) => std::thread::sleep(Duration::from_millis(100)),
+                Err(e) => {
+                    eprintln!("回收终端进程失败: {e}");
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            }
+        }
+        let _ = reader_done.recv_timeout(Duration::from_millis(150));
+        finish(&monitor_app, &monitor_id, &session);
     });
 
     Ok(session_id)
+}
+
+fn finish(app: &AppHandle, id: &str, session: &TerminalSession) {
+    let mut sessions = SESSIONS.lock().unwrap();
+    if sessions
+        .get(id)
+        .is_some_and(|s| Arc::ptr_eq(&s.child, &session.child))
+    {
+        sessions.remove(id);
+        drop(sessions);
+        let _ = app.emit(&format!("terminal-closed-{id}"), ());
+        let _ = app.emit("terminal-closed", serde_json::json!({ "sessionId": id }));
+    }
+}
+
+pub fn shutdown() {
+    let sessions: Vec<_> = SESSIONS.lock().unwrap().values().cloned().collect();
+    for session in sessions {
+        if let Err(e) = session.terminate() {
+            eprintln!("终止终端进程失败: {e}");
+        }
+    }
+}
+
+fn lookup(id: &str) -> Result<Option<TerminalSession>, String> {
+    Ok(SESSIONS.lock().map_err(|e| e.to_string())?.get(id).cloned())
 }
 
 #[tauri::command]
@@ -112,18 +153,14 @@ pub async fn write_to_terminal(session_id: String, data: String) -> Result<(), S
             .await
             .map_err(|e| e.to_string())?;
     }
-    let sessions = SESSIONS.lock().map_err(|e| format!("获取锁失败: {}", e))?;
-
-    let session = sessions
-        .get(&session_id)
-        .ok_or_else(|| format!("会话不存在: {}", session_id))?;
+    let session = lookup(&session_id)?.ok_or_else(|| format!("会话不存在: {}", session_id))?;
 
     let decoded = general_purpose::STANDARD
         .decode(&data)
         .map_err(|e| format!("解码失败: {}", e))?;
-    session.write(&decoded)?;
-
-    Ok(())
+    tauri::async_runtime::spawn_blocking(move || session.write(&decoded))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -131,18 +168,14 @@ pub fn resize_terminal(session_id: String, cols: u16, rows: u16) -> Result<(), S
     if session_id.starts_with("script-") {
         return RUNNER.resize(&session_id, cols, rows);
     }
-    let sessions = SESSIONS.lock().map_err(|e| format!("获取锁失败: {}", e))?;
-
-    let session = sessions
-        .get(&session_id)
-        .ok_or_else(|| format!("会话不存在: {}", session_id))?;
+    let session = lookup(&session_id)?.ok_or_else(|| format!("会话不存在: {}", session_id))?;
 
     session.resize(cols, rows)?;
     Ok(())
 }
 
 #[tauri::command]
-pub async fn close_terminal_session(session_id: String) -> Result<(), String> {
+pub async fn close_terminal_session(app: AppHandle, session_id: String) -> Result<(), String> {
     if session_id.starts_with("script-") {
         return tauri::async_runtime::spawn_blocking(move || {
             if RUNNER
@@ -157,9 +190,14 @@ pub async fn close_terminal_session(session_id: String) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
     }
-    let mut sessions = SESSIONS.lock().map_err(|e| format!("获取锁失败: {}", e))?;
-    if let Some(session) = sessions.remove(&session_id) {
-        let _ = session.terminate();
+    if let Some(session) = lookup(&session_id)? {
+        tauri::async_runtime::spawn_blocking(move || {
+            session.terminate()?;
+            finish(&app, &session_id, &session);
+            Ok::<_, String>(())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
     }
     Ok(())
 }
@@ -180,20 +218,15 @@ pub fn get_terminal_buffer(session_id: String) -> Result<Option<serde_json::Valu
     if session_id.starts_with("script-") {
         return RUNNER.terminal_buffer(&session_id).map(Some);
     }
-    let sessions = SESSIONS.lock().map_err(|e| format!("获取锁失败: {}", e))?;
-    if let Some(session) = sessions.get(&session_id) {
-        let buffer = session
-            .buffer
-            .lock()
-            .map_err(|e| format!("获取缓冲区失败: {}", e))?;
-        if buffer.is_empty() {
-            return Ok(None);
-        }
-        let encoded = general_purpose::STANDARD.encode(&*buffer);
-        Ok(Some(serde_json::Value::String(encoded)))
-    } else {
-        Ok(None)
-    }
+    let Some(session) = lookup(&session_id)? else {
+        return Ok(None);
+    };
+    let (offset, bytes) = session
+        .buffer
+        .lock()
+        .map_err(|e| e.to_string())?
+        .tail(MAX_LOG);
+    Ok(Some(output_chunk(offset, &bytes)))
 }
 
 fn emit_command_done_markers(

@@ -42,7 +42,13 @@ fn shared_runtime_uses_pins_and_reads_changes_on_each_launch() {
     assert_eq!(version(&b).as_deref(), Some("22"));
     fs::write(b.join(".nvmrc"), "20").unwrap();
     assert_eq!(version(&b).as_deref(), Some("20"));
-    assert!(build(&db, &a).unwrap().1.is_none());
+    let system = shell_environment(&db, &a).unwrap();
+    let (cmd, startup) = build(&db, &a).unwrap();
+    if !system.bins.is_empty() {
+        let paths = env::split_paths(cmd.get_env("PATH").unwrap());
+        assert_eq!(paths.into_iter().next(), Some(system.bins[0].clone()));
+    }
+    drop(startup);
     assert!(build(&db, tmp.path()).unwrap().1.is_none());
     let unregistered = tmp.path().join("other");
     fs::create_dir_all(&unregistered).unwrap();
@@ -130,4 +136,84 @@ fn concurrent_project_shells_keep_their_own_versions() {
     third.check(&a_ver, "mise");
     second.check(&b_ver, "none");
     first.check(&a_ver, "none");
+}
+
+// Keep HOME, NVM_DIR, and PATH entirely local to the child test process so
+// unrelated tests and any existing desktop session cannot see these settings.
+#[test]
+fn gui_path_and_login_profiles_choose_one_node_for_both_ptys() {
+    use crate::modules::script_runner::ScriptRunner;
+    use std::{os::unix::fs::symlink, process::Command, sync::Arc};
+
+    if let Ok(version) = env::var("RUNPROJECT_GUI_NODE_FIXTURE") {
+        let child_tmp = tempfile::tempdir().unwrap();
+        let root = child_tmp.path().canonicalize().unwrap();
+        let (db, system, auto) = workspace(&root, "system");
+        fs::remove_file(auto.join(".nvmrc")).unwrap();
+        for cwd in [&system, &auto] {
+            let shell = LiveShell::open(&db, cwd);
+            shell.check(&version, "none");
+            let runner = ScriptRunner::default();
+            let run = runner
+                .start(&db, cwd.to_str().unwrap(), "dev", Arc::new(|_, _| {}))
+                .unwrap();
+            for _ in 0..200 {
+                if runner.get(&run.id).unwrap().ended_at.is_some() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            runner.shutdown();
+            let logs = runner.logs(&run.id, 16000).unwrap();
+            let output = logs["output"].as_str().unwrap();
+            assert!(output.contains(&version), "script output: {output}");
+            assert_eq!(runner.get(&run.id).unwrap().exit_code, Some(0));
+        }
+        return;
+    }
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let output = Command::new("node").arg("--version").output().unwrap();
+    assert!(output.status.success());
+    let version = String::from_utf8(output.stdout).unwrap();
+    let version = version.trim();
+    let nvm = root.join(".nvm");
+    let bin = nvm.join("versions/node").join(version).join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(nvm.join("alias")).unwrap();
+    fs::write(
+        nvm.join("alias/default"),
+        version.split('.').next().unwrap(),
+    )
+    .unwrap();
+    for name in ["node", "npm"] {
+        let executable = env::split_paths(&env::var_os("PATH").unwrap())
+            .map(|dir| dir.join(name))
+            .find(|file| file.is_absolute() && file.is_file())
+            .unwrap();
+        symlink(executable, bin.join(name)).unwrap();
+    }
+    let other = root.join("other");
+    fs::create_dir(&other).unwrap();
+    symlink("/usr/bin/false", other.join("node")).unwrap();
+    fs::write(
+        root.join(".bash_profile"),
+        "export PATH=\"$HOME/other:$PATH\"\n",
+    )
+    .unwrap();
+    let test = std::thread::current().name().unwrap().to_owned();
+    let status = Command::new(env::current_exe().unwrap())
+        .args(["--exact", &test, "--nocapture"])
+        .env_clear()
+        .env("HOME", &root)
+        .env("NVM_DIR", &nvm)
+        .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+        .env("SHELL", "/bin/bash")
+        .env("npm_config_offline", "true")
+        .env("RUNPROJECT_GUI_NODE_FIXTURE", version)
+        .current_dir(&root)
+        .status()
+        .unwrap();
+    assert!(status.success());
 }

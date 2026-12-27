@@ -1,6 +1,7 @@
 import { projectPreference } from "@/utils/projectModel";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { persistProjectPreference, useProjectPreferences } from "@/store/dataSync";
+import { flushProjectData, persistProjectPreference, useProjectPreferences } from "@/store/dataSync";
+import { useBranchState, withBranchChange } from "@/store/useBranchState";
 import { resolveProjectRuntime } from "@/utils/projectRuntime";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Info } from "lucide-react";
@@ -11,9 +12,10 @@ import ProjectInfoCard from "./ProjectInfoCard";
 import CommandList from "./CommandList";
 
 const EDITORS_CACHE_TTL = 1000 * 60 * 60 * 24;
-const GIT_BRANCHES_CACHE_TTL = 1000 * 60 * 60 * 24;
+const GIT_BRANCHES_CACHE_TTL = 15_000;
 const NODE_VERSIONS_CACHE_TTL = 1000 * 60 * 60 * 24;
 const PROJECT_DETAILS_IDLE_DELAY = 200;
+const NO_VERSIONS = [];
 
 function ProjectDetails({
   project,
@@ -24,7 +26,7 @@ function ProjectDetails({
 }) {
   const [showDebugInfo, setShowDebugInfo] = useState(false);
   const [detected, setDetected] = useState(null);
-  const [installedVersions, setInstalledVersions] = useState([]);
+  const [installedVersions, setInstalledVersions] = useState(NO_VERSIONS);
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [errorInfo, setErrorInfo] = useState(null);
@@ -34,7 +36,7 @@ function ProjectDetails({
   const [isLoadingBranches, setIsLoadingBranches] = useState(false);
   const [availableEditors, setAvailableEditors] = useState([]);
   const [isLoadingEditors, setIsLoadingEditors] = useState(false);
-  const [isRefreshingProjectInfo, setIsRefreshingProjectInfo] = useState(false);
+  const isRefreshingProjectInfo = useBranchState((state) => Boolean(state.busy[project?.path]));
   const latestProjectPathRef = useRef(project?.path);
   const { toast } = useToast();
   const {
@@ -44,9 +46,7 @@ function ProjectDetails({
     commandTags,
     setCommandTags,
     setWorkspaces,
-    setSelectedProject,
     normalizeProject,
-    normalizeWorkspace,
   } = useAppStore();
 
   useEffect(() => {
@@ -82,6 +82,7 @@ function ProjectDetails({
     workspacePath,
     workspace?._cacheVersion,
     currentBranch,
+    installedVersions,
     isRefreshingProjectInfo,
   ]);
 
@@ -111,7 +112,7 @@ function ProjectDetails({
     try {
       let branchList = !forceRefresh ? getCachedBranches(projectPath) : null;
       if (!branchList) {
-        setIsLoadingBranches(true);
+        if (latestProjectPathRef.current === projectPath) setIsLoadingBranches(true);
         branchList = await invoke("list_branches", {
           projectPath,
         });
@@ -202,33 +203,8 @@ function ProjectDetails({
     }
   };
 
-  const handleSwitchBranch = async (branchName) => {
-    if (!project?.path || !branchName || branchName === currentBranch) return;
-
-    setIsLoadingBranches(true);
-    try {
-      await invoke("switch_branch", {
-        projectPath: project.path,
-        branch: branchName,
-      });
-
-      toast({
-        title: "分支切换成功",
-        description: `已切换到分支 ${branchName}`,
-      });
-
-      const { clearGitBranchesCache } = useAppStore.getState();
-      clearGitBranchesCache(project.path);
-      loadGitBranches();
-    } catch (error) {
-      console.error("切换分支失败:", error);
-      toast({
-        title: "切换分支失败",
-        description: error.toString(),
-        variant: "destructive",
-      });
-      setIsLoadingBranches(false);
-    }
+  const handleSwitchBranch = (branchName) => {
+    if (branchName && branchName !== currentBranch) return refreshProject(branchName);
   };
 
   useEffect(() => {
@@ -247,7 +223,7 @@ function ProjectDetails({
     }
 
     setAvailableEditors(cachedEditors || []);
-    setInstalledVersions(cachedNodeVersions || []);
+    setInstalledVersions(cachedNodeVersions || NO_VERSIONS);
 
     setIsLoadingBranches(false);
     setIsLoadingEditors(false);
@@ -259,7 +235,7 @@ function ProjectDetails({
         return;
       }
 
-      if (!cachedBranches) loadGitBranches();
+      if (!isRefreshingProjectInfo && !cachedBranches) loadGitBranches();
       if (!cachedEditors) loadAvailableEditors();
       if (isNode && !cachedNodeVersions) loadInstalledVersions();
     };
@@ -280,6 +256,7 @@ function ProjectDetails({
     getCachedEditors,
     getCachedNodeVersions,
     applyBranches,
+    isRefreshingProjectInfo,
     isNode,
   ]);
 
@@ -336,72 +313,66 @@ function ProjectDetails({
     }
   };
 
-  const handleRefreshProjectInfo = async () => {
-    if (!project?.path) return;
-
-    setIsRefreshingProjectInfo(true);
-    try {
-      const refreshedProject = normalizeProject(
-        await invoke("scan_project", {
-          projectPath: project.path,
-          workspacePath,
-        }),
-      );
-
-      const currentWorkspaces = useAppStore.getState().workspaces || [];
-      const nextWorkspaces = currentWorkspaces.map((workspace) => {
-        const hasTargetProject = (workspace.projects || []).some(
-          (item) => item.path === project.path,
-        );
-        if (!hasTargetProject) {
-          return workspace;
-        }
-
-        return normalizeWorkspace({
-          ...workspace,
-          projects: (workspace.projects || []).map((item) =>
-            item.path === project.path ? refreshedProject : item,
-          ),
-        });
-      });
-
-      setWorkspaces(nextWorkspaces);
-      setSelectedProject(refreshedProject);
-
-      const currentTime = Date.now();
-      const workspacesWithVersion = nextWorkspaces.map((workspace) => ({
+  function replaceProject(path, update) {
+    // Read after IPC so a navigation or workspace removal cannot be undone.
+    const current = useAppStore.getState().workspaces;
+    const version = Date.now();
+    const next = current.map((workspace) => {
+      if (!workspace.projects?.some((entry) => entry.path === path)) return workspace;
+      return {
         ...workspace,
-        _cacheVersion: currentTime,
-        _cacheTimestamp: new Date().toLocaleString(),
-      }));
-      if (!isTauri()) {
-        localStorage.setItem(
-          "nodejs-workspaces",
-          JSON.stringify(workspacesWithVersion),
-        );
-        localStorage.setItem(
-          "nodejs-workspaces-version",
-          currentTime.toString(),
-        );
-      }
-
-      await loadGitBranches({ forceRefresh: true });
-
-      toast({
-        title: "刷新成功",
-        description: `已刷新项目 ${refreshedProject.name} 的信息`,
-      });
-    } catch (error) {
-      console.error("刷新项目详情失败:", error);
-      toast({
-        title: "刷新失败",
-        description: error.toString(),
-        variant: "destructive",
-      });
-    } finally {
-      setIsRefreshingProjectInfo(false);
+        _cacheVersion: version,
+        _cacheTimestamp: new Date(version).toLocaleString(),
+        projects: workspace.projects.map((entry) => entry.path === path ? update(entry) : entry),
+      };
+    });
+    if (!next.some((item, i) => item !== current[i])) return;
+    // setWorkspaces resolves the selected item by its *current* path.
+    setWorkspaces(next);
+    if (!isTauri()) {
+      localStorage.setItem("nodejs-workspaces", JSON.stringify(next));
+      localStorage.setItem("nodejs-workspaces-version", String(version));
     }
-  };
+  }
+
+  function refreshProject(branch) {
+    const projectPath = project.path;
+    return withBranchChange(projectPath, async () => {
+      let switched = false;
+      let scanned = false;
+      useAppStore.getState().clearGitBranchesCache(projectPath);
+      try {
+        if (branch) {
+          await invoke("switch_branch", { projectPath, branch });
+          switched = true;
+        }
+        const fresh = normalizeProject(await invoke("scan_project", { projectPath, workspacePath }));
+        scanned = true;
+        replaceProject(projectPath, () => fresh);
+        await flushProjectData();
+        toast({
+          title: switched ? "分支切换成功" : "刷新成功",
+          description: switched ? `已切换到 ${branch} 并刷新项目信息` : `已刷新项目 ${fresh.name} 的信息`,
+        });
+      } catch (error) {
+        if (switched && !scanned) {
+          replaceProject(projectPath, (entry) => ({
+            ...entry,
+            commands: [],
+            metadataError: "分支已切换，无法读取新脚本。请刷新项目详情。",
+          }));
+        }
+        toast({
+          title: switched ? "已切换分支，刷新项目失败" : branch ? "切换分支失败" : "刷新失败",
+          description: String(error),
+          variant: "destructive",
+        });
+      } finally {
+        // Also invalidate stale branch choices when Git rejected a deleted branch.
+        await loadGitBranches({ forceRefresh: true });
+      }
+    });
+  }
 
   if (hasError) {
     return (
@@ -430,7 +401,7 @@ function ProjectDetails({
         onToggleDebugInfo={() => setShowDebugInfo(!showDebugInfo)}
         branches={branches}
         currentBranch={currentBranch}
-        isLoadingBranches={isLoadingBranches}
+        isLoadingBranches={isLoadingBranches || isRefreshingProjectInfo}
         onSwitchBranch={handleSwitchBranch}
         runtime={runtime}
         installedVersions={installedVersions}
@@ -443,7 +414,7 @@ function ProjectDetails({
         isLoadingEditors={isLoadingEditors}
         onEditorChange={savePreference("editor")}
         onRefreshEditors={loadAvailableEditors}
-        onRefreshProjectInfo={handleRefreshProjectInfo}
+        onRefreshProjectInfo={() => refreshProject()}
         isRefreshingProjectInfo={isRefreshingProjectInfo}
       />
 
@@ -451,6 +422,7 @@ function ProjectDetails({
         key={`scripts:${project.path}`}
         project={project}
         runningCommands={runningCommands}
+        runningDisabled={isRefreshingProjectInfo}
         commands={sortedCommands}
         onExecuteCommand={onExecuteCommand}
         onStopCommand={onStopCommand}

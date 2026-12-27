@@ -315,3 +315,99 @@ fn usage_counts_only_new_launches_and_persists_across_connections() {
 }
 
 mod runtime;
+
+#[test]
+fn stale_preview_never_starts_a_different_script() {
+    let fixture = Fixture::new();
+    fixture.script("echo new");
+    let result = fixture.runner.start_checked(
+        &fixture.database,
+        fixture.project.to_str().unwrap(),
+        "dev",
+        Some("echo old"),
+        Arc::new(|_, _| {}),
+    );
+    assert!(result.unwrap_err().contains("脚本内容已变化"));
+    assert!(fixture.runner.list(None, false).unwrap().is_empty());
+    let run = fixture
+        .runner
+        .start_checked(
+            &fixture.database,
+            fixture.project.to_str().unwrap(),
+            "dev",
+            Some("echo new"),
+            Arc::new(|_, _| {}),
+        )
+        .unwrap();
+    fixture.wait_log(&run.id, "new");
+}
+
+#[test]
+fn alias_and_real_path_share_one_run_and_restart_keeps_alias_preferences() {
+    let fixture = Fixture::new();
+    let root = fixture.root.canonicalize().unwrap();
+    let alias = root.join("alias");
+    let other = root.join("other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::copy(
+        fixture.project.join("package.json"),
+        other.join("package.json"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&fixture.project, &alias).unwrap();
+    storage::write_projects(
+        &storage::open_database_path(&fixture.database).unwrap(),
+        &json!({
+            "workspaces": [
+                {"path":root, "projects":[
+                    {"name":"real","path":fixture.project},
+                    {"name":"alias","path":alias},
+                    {"name":"other","path":other}
+                ]},
+                {"path":alias, "projects":[{"name":"alias","path":alias}]}
+            ],
+            "preferences": {
+                format!("real_{}",fixture.project.display()): {"packageManager":"invalid"},
+                format!("alias_{}",alias.display()): {"packageManager":"npm","nodeVersion":"system"}
+            }
+        }),
+    )
+    .unwrap();
+    let start_alias = || {
+        fixture
+            .runner
+            .start(
+                &fixture.database,
+                alias.to_str().unwrap(),
+                "dev",
+                Arc::new(|_, _| {}),
+            )
+            .unwrap()
+    };
+    let check = |run: &ScriptRun| {
+        fixture.wait_log(&run.id, "ORIGINAL_LOG");
+        assert_eq!(run.project["path"], json!(fixture.project));
+        assert_eq!(run.project["sourcePath"], json!(alias));
+        assert_eq!(run.project["sourcePaths"], json!([fixture.project, alias]));
+        assert_eq!(run.project["packageManager"], "npm");
+        assert_eq!(fixture.start().id, run.id);
+        assert_eq!(start_alias().id, run.id);
+        assert_eq!(fixture.runner.list(None, true).unwrap().len(), 1);
+    };
+    let restart = |run: &ScriptRun| {
+        fixture
+            .runner
+            .restart(&fixture.database, &run.id, Arc::new(|_, _| {}))
+    };
+    let first = start_alias();
+    check(&first);
+    let second = restart(&first).unwrap();
+    assert_ne!(first.id, second.id);
+    assert_eq!(fixture.runner.get(&first.id).unwrap().status, "stopped");
+    check(&second);
+    // A renamed/repointed alias must not start a different project on restart.
+    std::fs::remove_file(&alias).unwrap();
+    std::os::unix::fs::symlink(&other, &alias).unwrap();
+    assert!(restart(&second).unwrap_err().contains("原项目路径已变更"));
+    assert_eq!(fixture.runner.get(&second.id).unwrap().status, "running");
+}

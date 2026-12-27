@@ -1,6 +1,8 @@
 //! Managed project scripts shared by MCP, the project page and the tray.
+use super::terminal::history::{output_chunk, History, MAX_LOG};
 use super::terminal::session::{TerminalConfig, TerminalSession};
 use crate::{modules::runtime, storage};
+#[cfg(all(test, unix))]
 use base64::{engine::general_purpose, Engine as _};
 use lazy_static::lazy_static;
 use portable_pty::CommandBuilder;
@@ -18,7 +20,6 @@ use tauri::{AppHandle, Emitter};
 mod lifecycle;
 
 pub type EventSink = Arc<dyn Fn(&str, Value) + Send + Sync>;
-const MAX_LOG: usize = 2 * 1024 * 1024;
 const MAX_HISTORY: usize = 50;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,15 +41,15 @@ pub struct ScriptRun {
 struct Record {
     info: ScriptRun,
     session: Option<TerminalSession>,
-    buffer: Arc<Mutex<Vec<u8>>>,
-    dropped_bytes: u64,
+    buffer: Arc<Mutex<History>>,
     emit: EventSink,
 }
 type Entry = Arc<Mutex<Record>>;
+type OperationLocks = HashMap<(String, String), Weak<Mutex<()>>>;
 #[derive(Default)]
 pub struct ScriptRunner {
     runs: Mutex<HashMap<String, Entry>>,
-    operations: Mutex<HashMap<(String, String), Weak<Mutex<()>>>>,
+    operations: Mutex<OperationLocks>,
     launches: Mutex<()>,
 }
 lazy_static! {
@@ -131,11 +132,6 @@ impl ScriptRunner {
             Ok(reader) => reader,
             Err(error) => {
                 let _ = session.terminate();
-                if let Ok(mut child) = session.child.lock() {
-                    if let Some(child) = child.as_mut() {
-                        let _ = child.wait();
-                    }
-                }
                 return Err(error);
             }
         };
@@ -156,7 +152,6 @@ impl ScriptRunner {
             info: info.clone(),
             buffer: session.buffer.clone(),
             session: Some(session.clone()),
-            dropped_bytes: 0,
             emit: emit.clone(),
         }));
         self.runs
@@ -167,7 +162,7 @@ impl ScriptRunner {
             "script-run-started",
             json!({"sessionId":id,"runId":run_id,"project":info.project,"command":info.command,"managed":true,"title":format!("{}-{}",info.project["name"].as_str().unwrap_or(""),info.command["name"].as_str().unwrap_or(""))}),
         );
-        let read_entry = entry.clone();
+        let history = session.buffer.clone();
         let read_emit = emit.clone();
         let read_id = id.clone();
         let reader_thread = std::thread::spawn(move || {
@@ -175,24 +170,13 @@ impl ScriptRunner {
             let mut chunk = [0u8; 8192];
             loop {
                 match reader.read(&mut chunk) {
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        let offset = {
-                            let mut record = read_entry.lock().unwrap();
-                            let buffer = record.buffer.clone();
-                            let mut log = buffer.lock().unwrap();
-                            let start = record.dropped_bytes + log.len() as u64;
-                            let overflow = (log.len() + n).saturating_sub(MAX_LOG);
-                            if overflow > 0 {
-                                log.drain(..overflow);
-                                record.dropped_bytes += overflow as u64;
-                            }
-                            log.extend_from_slice(&chunk[..n]);
-                            start
-                        };
+                        let offset = history.lock().unwrap().append(&chunk[..n]);
                         read_emit(
                             &format!("terminal-output-{read_id}"),
-                            Self::output_chunk(offset, &chunk[..n]),
+                            output_chunk(offset, &chunk[..n]),
                         );
                     }
                 }
@@ -370,18 +354,12 @@ impl ScriptRunner {
         self.publish_run(id);
         Err(message)
     }
-    // Absolute byte offsets let a newly attached view join a snapshot to live events.
-    fn output_chunk(offset: u64, data: &[u8]) -> Value {
-        json!({"offset": offset, "data": general_purpose::STANDARD.encode(data)})
-    }
     pub fn terminal_buffer(&self, id: &str) -> Result<Value, String> {
-        let entry = self.entry(id)?;
-        let record = entry.lock().unwrap();
-        let offset = record.dropped_bytes;
-        let data = record.buffer.lock().unwrap().clone();
-        drop(record);
-        Ok(Self::output_chunk(offset, &data))
+        let history = self.entry(id)?.lock().unwrap().buffer.clone();
+        let (offset, bytes) = history.lock().unwrap().tail(MAX_LOG);
+        Ok(output_chunk(offset, &bytes))
     }
+
     pub fn logs(&self, id: &str, max_bytes: usize) -> Result<Value, String> {
         if !(1..=262144).contains(&max_bytes) {
             return Err("max_bytes 必须为 1–262144".into());
@@ -389,9 +367,10 @@ impl ScriptRunner {
         let entry = self.entry(id)?;
         let record = entry.lock().unwrap();
         let buffer = record.buffer.lock().unwrap();
-        let start = buffer.len().saturating_sub(max_bytes);
+        let (offset, bytes) = buffer.tail(max_bytes);
         Ok(
-            json!({"run":record.info,"output":String::from_utf8_lossy(&buffer[start..]),"truncated":record.dropped_bytes>0||start>0,"retainedBytes":buffer.len(),"droppedBytes":record.dropped_bytes}),
+            json!({"run":record.info,"output":String::from_utf8_lossy(&bytes),
+            "truncated":offset>0,"retainedBytes":buffer.retained(),"droppedBytes":buffer.dropped()}),
         )
     }
     pub fn write(&self, id: &str, data: &[u8]) -> Result<(), String> {
@@ -424,10 +403,17 @@ pub async fn start_project_script(
     app: AppHandle,
     project_path: String,
     script: String,
+    expected_script: Option<String>,
 ) -> Result<ScriptRun, String> {
     let db = storage::database_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        RUNNER.start(&db, &project_path, &script, app_sink(app))
+        RUNNER.start_checked(
+            &db,
+            &project_path,
+            &script,
+            expected_script.as_deref(),
+            app_sink(app),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -456,3 +442,6 @@ pub fn list_script_runs() -> Result<Vec<ScriptRun>, String> {
 mod restart_tests;
 #[cfg(all(test, unix))]
 mod tests;
+
+#[cfg(test)]
+mod node_smoke_tests;

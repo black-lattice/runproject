@@ -31,6 +31,7 @@ export default function TodoComposer({
   initial,
   folders,
   disabled,
+  onDraftChange,
   onSave,
   onCancel,
 }) {
@@ -45,7 +46,9 @@ export default function TodoComposer({
   }, []);
 
   function update(key, value) {
-    setDraft({ ...draft, [key]: value });
+    const next = { ...draft, [key]: value };
+    setDraft(next);
+    if (!draft.source) onDraftChange(next);
     setError("");
   }
   function finish(explicit = false) {
@@ -55,7 +58,7 @@ export default function TodoComposer({
         input.current.focus();
         return false;
       }
-      onCancel();
+      onCancel(draft.source ? null : draft);
       return true;
     }
     try {

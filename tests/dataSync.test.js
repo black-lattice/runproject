@@ -117,6 +117,58 @@ test("retains failed edits and retries them", async () => {
   assert.deepEqual(database.lists, [["new", "0"]]);
 });
 
+test("startup retries keep edits made before and during the first successful read", async () => {
+  const empty = { workspaces: [] };
+  let db = { workspaces: [{ path: "/existing" }] };
+  const gate = deferred();
+  let failures = 2, writes = 0;
+  const sync = createSyncedData({
+    initial: empty,
+    empty,
+    read: async () => {
+      if (failures-- > 0) throw new Error("offline");
+      await gate.promise;
+      return { initialized: true, data: db };
+    },
+    write: async (data, base) => {
+      writes++;
+      return (db = mergeData(base, data, db));
+    },
+  });
+  sync.start();
+  await assert.rejects(sync.flush(), /offline/);
+  sync.update({ workspaces: [{ path: "/first" }] });
+  await assert.rejects(sync.flush(), /offline/);
+  const retry = sync.refresh();
+  sync.update(({ workspaces }) => ({ workspaces: [...workspaces, { path: "/second" }] }));
+  gate.resolve();
+  await retry;
+  assert.equal(writes, 1);
+  assert.deepEqual(db.workspaces.map(w => w.path).sort(), ["/existing", "/first", "/second"]);
+  assert.deepEqual(sync.getSnapshot().data, db);
+});
+
+test("retry of legacy initialization preserves edits if another window initialized first", async () => {
+  const initial = { workspaces: [{ path: "/legacy" }] };
+  let db = { workspaces: [{ path: "/existing" }] };
+  let first = true;
+  const sync = createSyncedData({
+    initial,
+    empty: { workspaces: [] },
+    read: async () => ({ initialized: false, data: {} }),
+    write: async (data, base, initialize) => {
+      if (first) { first = false; throw new Error("offline"); }
+      if (initialize) return db;
+      return (db = mergeData(base, data, db));
+    },
+  });
+  sync.start();
+  await assert.rejects(sync.flush(), /offline/);
+  sync.update({ workspaces: [...initial.workspaces, { path: "/new" }] });
+  await sync.flush();
+  assert.deepEqual(db.workspaces.map(w => w.path).sort(), ["/existing", "/new"]);
+});
+
 test("browser quota failure keeps edits visible and retry persists the combined snapshot", async () => {
   let blocked=false,persisted,reported=0;
   const sync=createSyncedData({initial:original,empty:{},read:null,cache:data=>{if(blocked)throw new Error('quota');persisted=structuredClone(data);},onError:()=>reported++});

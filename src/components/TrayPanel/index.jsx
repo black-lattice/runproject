@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { startScriptRunSync, useScriptRunStore } from '@/store/useScriptRunStore';
-import { isActiveRun, runDuration, runStatusLabel } from '@/utils/scriptRuns';
+import { isActiveRun, runDuration, runStatusLabel, runProjectPaths } from '@/utils/scriptRuns';
 import TrayProjects from './TrayProjects';
 import TrayTodos from './TrayTodos';
 import './styles.css';
@@ -61,7 +61,7 @@ function RunningCommands({ onOpenProject }) {
             return (
               <li key={id} className="tray-panel-run">
                 <div className="tray-panel-run-heading">
-                  <button title={project.path} onClick={() => onOpenProject(project.path)}>
+                  <button title={project.path} onClick={() => onOpenProject(runProjectPaths(project))}>
                     <Folder size={15} />
                     <strong className="truncate">{project.name}</strong>
                   </button>

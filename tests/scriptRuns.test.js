@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRunRefresh, isActiveRun, runStatusLabel, runDuration, runTerminalUrl } from '../src/utils/scriptRuns.js';
+import { findRunProject, runMatchesProject, runProjectPaths, createRunRefresh, isActiveRun, runStatusLabel, runDuration, runTerminalUrl } from '../src/utils/scriptRuns.js';
 
 const deferred = () => {
   let resolve, reject;
@@ -68,4 +68,16 @@ test('log navigation identifies an execution and preserves special characters in
   assert.equal(parsed.searchParams.get('sessionId'), 'script-42');
   assert.equal(parsed.searchParams.get('cwd'), '/work/中文 项目#1');
   assert.equal(parsed.searchParams.get('title'), '前端 & 后端-dev:local');
+});
+
+test('run navigation prefers the original alias and can fall back to another registered path', () => {
+  const run = { project: { path: '/real', sourcePath: '/link', sourcePaths: ['/real', '/other', '/link'] } };
+  const paths = runProjectPaths(run.project);
+  assert.deepEqual(paths, ['/link', '/real', '/other']);
+  for (const path of paths) assert.ok(runMatchesProject(run, path));
+  assert.equal(runMatchesProject(run, '/elsewhere'), false);
+  const primary = { path: '/link' }, other = { path: '/other' };
+  assert.equal(findRunProject([{ projects: [other, primary] }], run), primary);
+  assert.equal(findRunProject([{ projects: [other] }], run), other);
+  assert.equal(findRunProject([], run), null);
 });

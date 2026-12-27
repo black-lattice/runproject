@@ -1,170 +1,128 @@
-use crate::modules::kitty::core::{KittyTab, TabStatus, KITTY_TAB_MANAGER};
-use std::process::Command;
+use portable_pty::CommandBuilder;
+use serde::Deserialize;
+use std::{collections::HashSet, process::Command, thread, time::Duration};
 
-// 使用kitty远程控制创建标签页
-pub fn create_kitty_tab(
-    socket_path: &str,
-    command_id: &str,
-    project_name: &str,
-    command_name: &str,
-    working_dir: &str,
-    final_command: &str,
-) -> Result<String, String> {
-    let tab_title = format!("{} - {} ({})", project_name, command_name, command_id);
-    let script =
-        format!("printf '\\n$ %s\\n' \"$1\" && cd -- \"$2\" && {final_command}\nexec \"$SHELL\"");
-    // Pass arguments directly. Only bash inside the tab interprets the quoted script.
-    match Command::new("kitty")
-        .args([
-            "@",
-            "--to",
-            socket_path,
-            "launch",
-            "--type=tab",
-            "--tab-title",
-            &tab_title,
-            "--cwd",
-            working_dir,
-            "--hold",
-            "bash",
-            "-lc",
-            &script,
-            "runproject",
-            final_command,
-            working_dir,
-        ])
-        .output()
-    {
-        Ok(output) => {
-            if output.status.success() {
-                eprintln!("[DEBUG] kitty命令执行成功");
-                Ok("标签页创建成功".to_string())
-            } else {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                eprintln!("[DEBUG] kitty命令执行失败 - stderr: {}", stderr);
-                eprintln!("[DEBUG] kitty命令执行失败 - stdout: {}", stdout);
-                Err(format!("kitty命令执行失败: {}", stderr))
-            }
-        }
-        Err(e) => {
-            eprintln!("[DEBUG] 执行kitty命令失败: {}", e);
-            Err(format!("执行kitty命令失败: {}", e))
-        }
-    }
+pub(super) fn remote(socket: &str, action: &str) -> Command {
+    let mut cmd = super::command();
+    cmd.args(["@", "--to", socket, action]);
+    cmd
 }
 
-// 关闭kitty标签页
-pub fn close_kitty_tab(socket_path: &str, tab_id: Option<&str>) -> Result<(), String> {
-    let cmd = if let Some(id) = tab_id {
-        format!("kitty @ --to '{}' close-tab --match id:{}", socket_path, id)
-    } else {
-        format!("kitty @ --to '{}' close-tab", socket_path)
-    };
+fn output(cmd: &mut Command) -> Result<Vec<u8>, String> {
+    let result = cmd.output().map_err(|e| format!("无法执行 Kitty: {e}"))?;
+    if !result.status.success() {
+        return Err(format!(
+            "Kitty 操作失败: {}",
+            String::from_utf8_lossy(&result.stderr).trim()
+        ));
+    }
+    Ok(result.stdout)
+}
 
-    match Command::new("sh").arg("-c").arg(&cmd).output() {
-        Ok(output) => {
-            if output.status.success() {
+#[derive(Deserialize)]
+struct OsWindow {
+    tabs: Vec<Tab>,
+}
+#[derive(Deserialize)]
+struct Tab {
+    windows: Vec<Window>,
+}
+#[derive(Deserialize)]
+struct Window {
+    id: u64,
+}
+
+fn parse_windows(data: &[u8]) -> Result<HashSet<u64>, String> {
+    let list: Vec<OsWindow> =
+        serde_json::from_slice(data).map_err(|e| format!("无法确认 Kitty 窗口状态: {e}"))?;
+    Ok(list
+        .into_iter()
+        .flat_map(|os| os.tabs)
+        .flat_map(|tab| tab.windows)
+        .map(|w| w.id)
+        .collect())
+}
+pub(super) fn windows(socket: &str) -> Result<HashSet<u64>, String> {
+    parse_windows(&output(&mut remote(socket, "ls"))?)
+}
+
+pub(super) fn launch(
+    socket: &str,
+    cwd: &str,
+    title: &str,
+    program: &CommandBuilder,
+) -> Result<u64, String> {
+    let mut cmd = remote(socket, "launch");
+    cmd.args(["--type=tab", "--tab-title", title, "--cwd", cwd, "--hold"]);
+    for (k, v) in program.iter_extra_env_as_str() {
+        cmd.arg("--env").arg(format!("{k}={v}"));
+    }
+    cmd.arg("--").args(program.get_argv());
+    String::from_utf8_lossy(&output(&mut cmd)?)
+        .trim()
+        .parse::<u64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or_else(|| "Kitty 未返回有效的窗口 ID".to_string())
+}
+
+pub(super) fn close(socket: &str, id: u64) -> Result<(), String> {
+    close_with(
+        id,
+        |args| output(remote(socket, "close-window").args(args)).map(|_| ()),
+        || windows(socket),
+    )
+}
+
+fn close_with(
+    id: u64,
+    request: impl FnOnce([&str; 2]) -> Result<(), String>,
+    mut read: impl FnMut() -> Result<HashSet<u64>, String>,
+) -> Result<(), String> {
+    if !read()?.contains(&id) {
+        return Ok(());
+    }
+    request(["--match", &format!("id:{id}")])?;
+    for _ in 0..20 {
+        if !read()?.contains(&id) {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    Err("Kitty 窗口仍在运行，请重试".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_close_the_requested_window_and_confirm_it_disappears() {
+        let mut snapshots = [HashSet::from([7, 8]), HashSet::from([8])].into_iter();
+        close_with(
+            7,
+            |args| {
+                assert_eq!(args, ["--match", "id:7"]);
                 Ok(())
-            } else {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                Err(format!("关闭标签页失败: {}", stderr))
-            }
-        }
-        Err(e) => Err(format!("执行关闭命令失败: {}", e)),
+            },
+            || Ok(snapshots.next().unwrap()),
+        )
+        .unwrap();
+        assert!(snapshots.next().is_none());
+        assert!(close_with(8, |_| Err("failed".into()), || Ok(HashSet::from([8]))).is_err());
+        assert!(close_with(
+            8,
+            |_| panic!("no unverified close"),
+            || Err("offline".into())
+        )
+        .is_err());
+        close_with(7, |_| panic!("already closed"), || Ok(HashSet::from([8]))).unwrap();
     }
-}
 
-// 获取标签页列表
-pub fn list_kitty_tabs(socket_path: &str) -> Result<Vec<serde_json::Value>, String> {
-    let cmd = format!("kitty @ --to '{}' ls --json", socket_path);
-
-    match Command::new("sh").arg("-c").arg(&cmd).output() {
-        Ok(output) => {
-            if output.status.success() {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                match serde_json::from_str::<serde_json::Value>(&stdout) {
-                    Ok(json) => {
-                        if let Some(tabs) = json.as_array() {
-                            Ok(tabs.clone())
-                        } else {
-                            Ok(Vec::new())
-                        }
-                    }
-                    Err(e) => Err(format!("解析标签页信息失败: {}", e)),
-                }
-            } else {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                Err(format!("获取标签页列表失败: {}", stderr))
-            }
-        }
-        Err(e) => Err(format!("执行命令失败: {}", e)),
-    }
-}
-
-// 获取标签页状态
-pub fn get_tab_status(tab_id: &str) -> Result<Option<KittyTab>, String> {
-    if let Ok(manager) = KITTY_TAB_MANAGER.lock() {
-        Ok(manager.get(tab_id).cloned())
-    } else {
-        Err("无法访问标签页管理器".to_string())
-    }
-}
-
-// 更新标签页状态
-pub fn update_tab_status(tab_id: &str, status: TabStatus) -> Result<(), String> {
-    if let Ok(mut manager) = KITTY_TAB_MANAGER.lock() {
-        if let Some(tab) = manager.get_mut(tab_id) {
-            tab.status = status;
-            Ok(())
-        } else {
-            Err("标签页不存在".to_string())
-        }
-    } else {
-        Err("无法访问标签页管理器".to_string())
-    }
-}
-
-// 注册新的标签页
-pub fn register_kitty_tab(tab: KittyTab) -> Result<(), String> {
-    if let Ok(mut manager) = KITTY_TAB_MANAGER.lock() {
-        manager.insert(tab.id.clone(), tab);
-        Ok(())
-    } else {
-        Err("无法访问标签页管理器".to_string())
-    }
-}
-
-// 移除标签页
-pub fn unregister_kitty_tab(tab_id: &str) -> Result<Option<KittyTab>, String> {
-    if let Ok(mut manager) = KITTY_TAB_MANAGER.lock() {
-        Ok(manager.remove(tab_id))
-    } else {
-        Err("无法访问标签页管理器".to_string())
-    }
-}
-
-// 获取所有标签页
-pub fn get_all_tabs() -> Result<Vec<KittyTab>, String> {
-    if let Ok(manager) = KITTY_TAB_MANAGER.lock() {
-        Ok(manager.values().cloned().collect())
-    } else {
-        Err("无法访问标签页管理器".to_string())
-    }
-}
-
-// 清理已完成的标签页
-pub fn cleanup_completed_tabs() -> Result<usize, String> {
-    if let Ok(mut manager) = KITTY_TAB_MANAGER.lock() {
-        let initial_count = manager.len();
-        manager.retain(|_, tab| {
-            !matches!(
-                tab.status,
-                TabStatus::Completed | TabStatus::Error | TabStatus::Terminated
-            )
-        });
-        Ok(initial_count - manager.len())
-    } else {
-        Err("无法访问标签页管理器".to_string())
+    #[test]
+    fn distinguish_tab_and_window_ids_and_reject_bad_status() {
+        let sample = br#"[{"tabs":[{"id":2,"windows":[{"id":7}]},{"id":3,"windows":[{"id":8}]}]}]"#;
+        assert_eq!(parse_windows(sample).unwrap(), HashSet::from([7, 8]));
+        assert!(parse_windows(b"[{}]").is_err());
     }
 }

@@ -62,7 +62,7 @@ test('quick launch passes project and command name, ignores double clicks and re
   const first = button.props.onClick();
   await button.props.onClick();
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0], { command: 'start_project_script', projectPath: project.path, script: 'dev' });
+  assert.deepEqual(calls[0], { command: 'start_project_script', projectPath: project.path, script: 'dev', expectedScript: 'vite' });
   assert.equal(launch(env).props.disabled, true);
   resolve({ status: 'running' });
   await first;
@@ -112,4 +112,12 @@ test('a running shortcut has a separate stop action and blocks concurrent or sta
   env.store.error = null;
   run.restartPending = true;
   assert.equal(stop().props.disabled, true);
+});
+
+test('canonical run paths still allow stopping via the registered alias', () => {
+  const env = fixture(async () => { throw new Error('must not launch'); });
+  const actual = { ...project, path: '/real/runproject', sourcePaths: [project.path] };
+  env.store.runs = [{ id: 'script-demo', project: actual, command: project.commands[0], status: 'running' }];
+  assert.equal(launch(env).props.disabled, true);
+  assert.ok(nodes(env.render()).some(node => node.props?.['aria-label'] === '停止 RunProject dev'));
 });

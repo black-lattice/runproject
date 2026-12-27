@@ -114,13 +114,13 @@ fn execute_project_command_impl(
             if !stdout.is_empty() {
                 result_output.push_str("📤 标准输出:\n");
                 result_output.push_str(&stdout);
-                result_output.push_str("\n");
+                result_output.push('\n');
             }
 
             if !stderr.is_empty() {
                 result_output.push_str("📤 错误输出:\n");
                 result_output.push_str(&stderr);
-                result_output.push_str("\n");
+                result_output.push('\n');
             }
 
             result_output.push_str(&format!("\n🔚 命令执行完成 (退出码: {})\n", output.status));
@@ -235,7 +235,6 @@ pub fn run() {
             storage::save_productivity_data,
             storage::load_project_data,
             storage::save_project_data,
-            storage::clear_project_data,
             tray::tray_panel_action,
             command_usage::load_tray_projects,
             modules::kitty::executor::execute_command_in_kitty,
@@ -246,6 +245,7 @@ pub fn run() {
             modules::git::switch_branch,
             modules::git::list_worktrees,
             modules::git::create_worktree,
+            modules::git::preview_worktree_removal,
             modules::git::remove_worktree,
             modules::terminal::pty_manager::create_terminal_session,
             modules::terminal::pty_manager::write_to_terminal,
@@ -263,6 +263,7 @@ pub fn run() {
             }
             if matches!(event, tauri::RunEvent::Exit) {
                 modules::script_runner::RUNNER.shutdown();
+                modules::terminal::pty_manager::shutdown();
             }
         });
 }

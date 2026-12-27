@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import { useScriptRunStore } from '@/store/useScriptRunStore';
-import { upsertTerminalPageSession } from '@/utils/terminalPageState';
+import { readTerminalPageState, upsertTerminalPageSession } from '@/utils/terminalPageState';
 import { normalizeProject } from '@/utils/projectModel';
 
 const DEFAULT_TABS = [];
@@ -22,7 +22,6 @@ export const useAppStore = create(
 			runningCommand: null,
 			runningCommands: {},
 			commandCounter: 0,
-			projectTerminals: {},
 			nodeVersionsCache: {
 				versions: [],
 				fetchedAt: 0
@@ -78,17 +77,6 @@ export const useAppStore = create(
 			normalizeWorkspaces: workspaces =>
 				(workspaces || []).map(get().normalizeWorkspace),
 
-			clearWorkspaces: () => {
-				set({
-					workspaces: [],
-					selectedProject: null,
-					lastSelectedProjectPath: null,
-					projectTerminals: {}
-				});
-				localStorage.removeItem('nodejs-workspaces');
-				localStorage.removeItem('nodejs-workspaces-version');
-			},
-
 			setSelectedProject: project => set({
 				selectedProject: project,
 				lastSelectedProjectPath: project?.path ?? null
@@ -117,16 +105,12 @@ export const useAppStore = create(
 			clearRunningCommandBySessionId: (sessionId, runId = null) => {
 				const currentState = get();
 				const nextRunningCommands = { ...currentState.runningCommands };
-				const matchedProjects = new Set();
 
 				for (const [key, value] of Object.entries(
 					currentState.runningCommands
 				)) {
 					if (!value || value.id !== sessionId) continue;
 					if (runId !== null && value.runId !== runId) continue;
-					if (value.project?.name) {
-						matchedProjects.add(value.project.name);
-					}
 					delete nextRunningCommands[key];
 				}
 
@@ -138,35 +122,7 @@ export const useAppStore = create(
 					(runId === null || currentRunningCommand.runId === runId)
 				) {
 					updates.runningCommand = null;
-					if (currentRunningCommand.project?.name) {
-						matchedProjects.add(currentRunningCommand.project.name);
-					}
 				}
-
-				const currentProjectTerminals = currentState.projectTerminals;
-				if (matchedProjects.size > 0) {
-					let nextProjectTerminals = null;
-					for (const projectName of matchedProjects) {
-						const existingTerminal = currentProjectTerminals[projectName];
-						if (
-							existingTerminal &&
-							existingTerminal.lastCommandId === sessionId
-						) {
-							if (!nextProjectTerminals) {
-								nextProjectTerminals = { ...currentProjectTerminals };
-							}
-							nextProjectTerminals[projectName] = {
-								...existingTerminal,
-								isBusy: false,
-								currentCommand: null
-							};
-						}
-					}
-					if (nextProjectTerminals) {
-						updates.projectTerminals = nextProjectTerminals;
-					}
-				}
-
 				set(updates);
 			},
 
@@ -195,32 +151,31 @@ export const useAppStore = create(
 					const sessionId = payload.sessionId;
 					const runId =
 						typeof payload.runId === 'number' ? payload.runId : Date.now();
-					const commandKey = `${project.path}::${command.name}`;
+					const commandKey = `${project.sourcePath || project.path}::${command.name}`;
 					const terminalTitle =
 						payload.title || `${project.name}-${command.name}`;
 
-					upsertTerminalPageSession({
-						id: sessionId,
-						title: terminalTitle,
-						cwd: project.path,
-						existingSession: true
-					});
+					// Notifications and snapshots can arrive in either order. Reattaching
+					// an existing session would steal focus from the user's selected tab.
+					if (!readTerminalPageState().terminals.some(tab => tab.id === sessionId)) {
+						upsertTerminalPageSession({
+							id: sessionId,
+							title: terminalTitle,
+							cwd: project.path,
+							existingSession: true
+						});
+					}
+
+					// Managed runs have their own controls in useScriptRunStore. Keep
+					// Kitty's stop target until that specific window has closed.
+					const current = get().runningCommands[commandKey];
+					if (current?.id === sessionId || current?.id?.startsWith('kitty-')) return;
 
 					set(state => ({
 						runningCommand: { project, command, id: sessionId, runId },
 						runningCommands: {
 							...state.runningCommands,
 							[commandKey]: { project, command, id: sessionId, runId }
-						},
-						projectTerminals: {
-							...state.projectTerminals,
-							[project.name]: {
-								isBusy: true,
-								currentCommand: command.name,
-								lastCommandId: sessionId,
-								runId,
-								createdAt: Date.now()
-							}
 						},
 						tabs: sanitizeTabs([...new Set([...state.tabs, 'terminal'])])
 					}));
@@ -249,23 +204,6 @@ export const useAppStore = create(
                     if (state.runs !== previous.runs) reconcile(state.runs);
                 });
                 reconcile(useScriptRunStore.getState().runs);
-			},
-
-			// 终端状态
-			updateProjectTerminal: (projectName, terminalState) => {
-				set(state => ({
-					projectTerminals: {
-						...state.projectTerminals,
-						[projectName]: terminalState
-					}
-				}));
-			},
-
-			clearProjectTerminal: projectName => {
-				set(state => {
-					const { [projectName]: _, ...rest } = state.projectTerminals;
-					return { projectTerminals: rest };
-				});
 			},
 
 			toggleWorkspaceCollapse: workspaceIndex => {
@@ -417,31 +355,6 @@ export const useAppStore = create(
 				set({
 					tabs: state.tabs.filter(id => id !== tabId)
 				});
-			},
-
-			reset: () => {
-				set({
-					workspaces: [],
-					selectedProject: null,
-					lastSelectedProjectPath: null,
-					isLoading: false,
-					runningCommand: null,
-					runningCommands: {},
-					projectTerminals: {},
-					nodeVersionsCache: {
-						versions: [],
-						fetchedAt: 0
-					},
-					availableEditorsCache: {
-						editors: [],
-						fetchedAt: 0
-					},
-					tabs: DEFAULT_TABS,
-					workspaceTags: {},
-					projectTags: {},
-					commandTags: {}
-				});
-				localStorage.clear();
 			}
 		}),
 		{

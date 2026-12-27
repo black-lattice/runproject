@@ -1,6 +1,7 @@
 //! Apply only fields changed since the caller's snapshot. Same-field writes are
 //! last-writer-wins; removal of a keyed entity wins over stale edits to it.
-use serde_json::{Map, Value};
+use serde_json::Value;
+use std::collections::HashMap;
 
 fn key(value: &Value, field: &str) -> String {
     match field {
@@ -10,13 +11,20 @@ fn key(value: &Value, field: &str) -> String {
     }
 }
 
+fn index<'a>(items: &'a [Value], field: &str) -> HashMap<String, &'a Value> {
+    items.iter().map(|v| (key(v, field), v)).collect()
+}
+
 pub(crate) fn merge(base: &Value, local: &Value, remote: &Value, field: &str) -> Value {
     if base == local {
         return remote.clone();
     }
+    if base == remote {
+        return local.clone();
+    }
     if let (Some(b), Some(l), Some(r)) = (base.as_object(), local.as_object(), remote.as_object()) {
         let mut result = r.clone();
-        for k in b.keys().chain(l.keys()) {
+        for k in b.keys().chain(l.keys().filter(|k| !b.contains_key(*k))) {
             if b.get(k) == l.get(k) {
                 continue;
             }
@@ -45,21 +53,16 @@ pub(crate) fn merge(base: &Value, local: &Value, remote: &Value, field: &str) ->
             if field == "lists" && b.iter().chain(l).chain(r).any(|v| !v.is_array()) {
                 return local.clone();
             }
-            let index = |items: &[Value]| -> Map<String, Value> {
-                items.iter().map(|v| (key(v, field), v.clone())).collect()
-            };
-            let bm = index(b);
-            let lm = index(l);
-            let rm = index(r);
+            let bm = index(b, field);
+            let lm = index(l, field);
+            let rm = index(r, field);
             // Preserve caller ordering for existing rows, append concurrent additions.
             let mut result = Vec::new();
             for item in l {
                 let k = key(item, field);
-                match (bm.get(&k), rm.get(&k)) {
+                match (bm.get(&k), rm.get(&k).copied()) {
                     (Some(before), Some(current)) => result.push(merge(before, item, current, "")),
-                    (None, current) => {
-                        result.push(current.cloned().unwrap_or_else(|| item.clone()))
-                    }
+                    (None, current) => result.push(current.unwrap_or(item).clone()),
                     (Some(_), None) => {}
                 }
             }

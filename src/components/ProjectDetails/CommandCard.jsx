@@ -10,6 +10,7 @@ export default function CommandCard({
   command,
   run,
   running,
+  runningDisabled,
   onExecuteCommand,
   onStopCommand,
   tags,
@@ -67,13 +68,14 @@ export default function CommandCard({
         </span>
       )}
       {run ? (
-        <RunControls run={run} compact />
+        <RunControls run={run} compact restartDisabled={runningDisabled} />
       ) : (
         <button
           type="button"
           className={running ? 'command-control stop' : 'command-control'}
           aria-label={`${running ? '停止' : '运行'} ${command.name}`}
           title={running ? '停止' : '运行命令'}
+          disabled={!running && runningDisabled}
           onClick={() => (running ? onStopCommand : onExecuteCommand)(project, command)}
         >
           {running ? (

@@ -1,3 +1,18 @@
+// Native runs keep a canonical path for deduplication and registered paths for navigation.
+export const runProjectPaths = project =>
+  [...new Set([project?.sourcePath, ...(project?.sourcePaths || []), project?.path].filter(Boolean))];
+
+export const runMatchesProject = (run, path) => runProjectPaths(run.project).includes(path);
+
+export function findRunProject(workspaces, run) {
+  const projects = workspaces.flatMap(w => w.projects || []);
+  for (const path of runProjectPaths(run.project)) {
+    const project = projects.find(p => p.path === path);
+    if (project) return project;
+  }
+  return null;
+}
+
 export const isActiveRun = run =>
   Boolean(run.restartPending) || ['running', 'stopping'].includes(run.status);
 

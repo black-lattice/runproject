@@ -108,3 +108,88 @@ fn engine_ranges_are_not_nvm_switch_arguments_for_cached_workspaces() {
         );
     }
 }
+
+#[test]
+fn nvm_windows_and_fnm_short_versions_resolve_to_isolated_bins() {
+    let fixture = tempfile::tempdir().unwrap();
+    let node = |source, number: &str| node::Node {
+        source,
+        version: Some(number.to_string()),
+        bin: fixture.path().join(source).join(number),
+    };
+    let resolve = |pin| {
+        node::matching(
+            vec![
+                node("fnm", "v20.2.5"),
+                node("nvm-windows", "v22.9.1"),
+                node("nvm-windows", "v22.10.1"),
+                node("fnm", "v20.19.4"),
+                node("fnm", "v22.10.1"),
+            ],
+            pin,
+        )
+    };
+    let original = env::var_os("PATH");
+    std::thread::scope(|scope| {
+        let one = scope.spawn(|| resolve("22").unwrap());
+        let two = scope.spawn(|| resolve("v20.19").unwrap());
+        assert_eq!(
+            one.join().unwrap().bin,
+            fixture.path().join("nvm-windows/v22.10.1")
+        );
+        assert_eq!(two.join().unwrap().bin, fixture.path().join("fnm/v20.19.4"));
+    });
+    assert_eq!(
+        resolve("22.9.1").unwrap().version.as_deref(),
+        Some("v22.9.1")
+    );
+    assert!(resolve("2").is_none());
+    assert!(resolve("22.10.12").is_none());
+    assert!(resolve("22.x").is_none());
+    assert_eq!(env::var_os("PATH"), original);
+}
+
+#[cfg(unix)]
+#[test]
+fn source_paths_preserve_aliases_and_resolve_the_requested_preferences() {
+    use crate::storage;
+    use std::{fs, os::unix::fs::symlink};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let project = root.join("real");
+    let alias = root.join("alias");
+    fs::create_dir(&project).unwrap();
+    fs::write(project.join("package.json"), "{}").unwrap();
+    symlink(&project, &alias).unwrap();
+    let db = root.join("test.db");
+    let connection = storage::open_database_path(&db).unwrap();
+    storage::write_projects(&connection, &json!({
+        "workspaces": [
+            {"path":root, "projects":[{"path":project,"name":"real"}, {"path":alias,"name":"alias"}]},
+            {"path":alias, "projects":[{"path":alias,"name":"alias"}]}
+        ],
+        "preferences": {
+            format!("real_{}",project.display()):{"nodeVersion":"20"},
+            format!("alias_{}",alias.display()):{"nodeVersion":"22"}
+        }
+    })).unwrap();
+    for (source, expected) in [(&alias, "22"), (&project, "20")] {
+        let ctx = ProjectRuntime::load(&db, source).unwrap().unwrap();
+        assert_eq!(ctx.project["path"], json!(project));
+        assert_eq!(ctx.project["sourcePath"], json!(source));
+        assert_eq!(ctx.project["sourcePaths"], json!([project, alias]));
+        assert_eq!(ctx.version.as_deref(), Some(expected));
+    }
+}
+
+#[test]
+#[cfg(windows)]
+fn shell_paths_keep_normal_drives_and_unc_shares_usable_by_cmd() {
+    for (canonical, expected) in [
+        (r"\\?\C:\Node Files\bin", r"C:\Node Files\bin"),
+        (r"\\?\UNC\server\share\bin", r"\\server\share\bin"),
+        (r"D:\plain", r"D:\plain"),
+    ] {
+        assert_eq!(shell_path(Path::new(canonical)), Path::new(expected));
+    }
+}

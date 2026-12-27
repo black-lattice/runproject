@@ -33,9 +33,16 @@ jobs:
             exit 1
           fi
 
+  checks:
+    name: 发布前检查
+    needs: verify-version
+    permissions:
+      contents: read
+    uses: ./.github/workflows/checks.yml
+
   publish:
     name: 构建 ${{ matrix.name }}
-    needs: verify-version
+    needs: [verify-version, checks]
     strategy:
       fail-fast: false
       matrix:
@@ -156,15 +163,14 @@ jobs:
           releaseBody: |
             ${{ steps.release_notes.outputs.body }}
 
-            请在 Assets 中下载适合当前系统的安装包：
+            ## 下载安装包
 
-            - macOS Apple Silicon（M1 及以上）：`aarch64` DMG
-            - macOS Intel：`x86_64` DMG
-            - Windows 64 位：NSIS 安装程序
-            - Linux 64 位：AppImage 或 DEB
+            - macOS Apple Silicon 请选择文件名包含 `darwin_aarch64` 的 DMG。
+            - macOS Intel 请选择文件名包含 `darwin_x64` 的 DMG。
+            - Windows 64 位请选择 EXE 安装程序。
+            - Linux 64 位可选择 AppImage 或 DEB。
 
-            macOS 包默认使用 ad-hoc 签名；首次打开时如果出现安全提醒，请在“系统设置 → 隐私与安全性”中确认打开。
-            配置 APPLE_CERTIFICATE、APPLE_CERTIFICATE_PASSWORD、APPLE_ID、APPLE_PASSWORD 和 APPLE_TEAM_ID secrets 后，macOS 包会自动使用 Developer ID 签名并进行公证。
+            macOS 已安装 v0.1.12 或更高版本的用户可以在「设置 → 关于 → 检查更新」中升级。首次安装时，采用 ad-hoc 签名的 macOS 安装包可能触发系统安全提示。
           generateReleaseNotes: true
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, '-') }}

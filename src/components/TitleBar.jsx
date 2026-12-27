@@ -23,9 +23,9 @@ export default function TitleBar({ children }) {
     (path) => {
       setTrayOpen(false);
       const state = useAppStore.getState();
-      const target = state.workspaces
-        .flatMap((workspace) => workspace.projects)
-        .find((project) => project.path === path);
+      const paths = Array.isArray(path) ? path : [path];
+      const projects = state.workspaces.flatMap((workspace) => workspace.projects || []);
+      const target = paths.map((candidate) => projects.find((p) => p.path === candidate)).find(Boolean);
       if (target) state.setSelectedProject(target);
       else toast({ title: '此项目已不在工作区中', variant: 'destructive' });
       navigate(PAGE_CONFIGS.projects.path);

@@ -89,25 +89,13 @@ function ProjectInfoCard({
     }
   };
 
-  const handleRemoveWorktree = async (worktreePath) => {
-    try {
-      await invoke("remove_worktree", {
-        projectPath: project.path,
-        worktreePath: worktreePath,
-      });
-      toast({
-        title: "删除成功",
-        description: `已删除 worktree`,
-      });
-      loadWorktrees();
-    } catch (error) {
-      console.error("删除 Worktree 失败:", error);
-      toast({
-        title: "删除失败",
-        description: error.toString(),
-        variant: "destructive",
-      });
-    }
+  const previewWorktree = (worktreePath) =>
+    invoke("preview_worktree_removal", { projectPath: project.path, worktreePath });
+
+  const handleRemoveWorktree = async (preview, removeIgnored) => {
+    await invoke("remove_worktree", { projectPath: project.path, preview, removeIgnored });
+    toast({ title: "已删除 Worktree", description: preview.path });
+    await loadWorktrees();
   };
 
   const handleOpenWorktree = async (worktreePath) => {
@@ -229,17 +217,20 @@ function ProjectInfoCard({
         />
       )}
 
-      <GitWorktreeDialog
-        isOpen={showWorktreeDialog}
-        onClose={() => setShowWorktreeDialog(false)}
-        worktrees={worktrees}
-        branches={branches}
-        onCreateWorktree={handleCreateWorktree}
-        onRemoveWorktree={handleRemoveWorktree}
-        onOpenWorktree={handleOpenWorktree}
-        loading={isLoadingWorktrees}
-        availableEditors={availableEditors}
-      />
+      {showWorktreeDialog && (
+        <GitWorktreeDialog
+          isOpen
+          onClose={() => setShowWorktreeDialog(false)}
+          worktrees={worktrees}
+          branches={branches}
+          onCreateWorktree={handleCreateWorktree}
+          onPreviewWorktree={previewWorktree}
+          onRemoveWorktree={handleRemoveWorktree}
+          onOpenWorktree={handleOpenWorktree}
+          loading={isLoadingWorktrees}
+          availableEditors={availableEditors}
+        />
+      )}
     </section>
   );
 }

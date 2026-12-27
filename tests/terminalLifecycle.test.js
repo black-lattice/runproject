@@ -221,3 +221,75 @@ test('ResizeObserver fits a visible terminal to its container, ignores hidden te
   cleanup.forEach(fn => fn?.());
   assert.equal(observers[0].disconnected, true);
 });
+
+test('interactive PTY deduplicates overlapping history and preserves split UTF-8', async t => {
+  const history = deferred();
+  const env = terminalHarness({ buffer: history.promise });
+  t.after(env.cleanup);
+  await tick();
+  const all = Buffer.from('中文 🌙\r\n');
+  const chunk = (offset, part) => ({ offset, data: part.toString('base64') });
+  const emit = (offset, part) => env.listeners['terminal-output-terminal-1']({payload:chunk(offset, part)});
+  emit(0, all.subarray(0, 3));
+  emit(3, all.subarray(3, 9));
+  history.resolve(chunk(0, all.subarray(0, 5)));
+  await tick();
+  emit(9, all.subarray(9));
+  emit(all.length, all);
+  assert.equal(Buffer.concat(env.output.map(data=>Buffer.from(data))).toString(), all.toString().repeat(2));
+});
+
+test('Kitty and a tray/MCP run of the same script keep their own stop targets and tab selection', async () => {
+  const listeners = {};
+  const localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  const terminals = load('src/utils/terminalPageState.js', {}, { window: { localStorage } });
+  const runs = require('zustand').create(() => ({ runs: [] }));
+  const { useAppStore } = load('src/store/useAppStore.js', {
+    '@tauri-apps/api/core': { isTauri: () => true },
+    '@tauri-apps/api/event': { listen: async (name, handler) => { listeners[name] = handler; } },
+    '@/store/useScriptRunStore': { useScriptRunStore: runs },
+    '@/utils/projectModel': load('src/utils/projectModel.js', {}, {}),
+    '@/utils/terminalPageState': terminals,
+  }, { localStorage });
+  const get = useAppStore.getState;
+  await get().initCommandStatusSync();
+  const project = { name: 'app', path: '/app' };
+  const command = { name: 'dev' };
+  const key = '/app::dev';
+  const managed = { id: 'script-a', runId: 1, project, command, status: 'running' };
+  const start = () => listeners['script-run-started']({ payload: { ...managed, sessionId: managed.id } });
+  const refresh = () => runs.setState({ runs: [{ ...managed }] });
+  const finish = (sessionId, runId) => listeners['command-finished']({ payload: { sessionId, runId } });
+  const launchKitty = () => get().setCommandRunning(key, { id: 'kitty-a', project, command });
+
+  launchKitty();
+  start();
+  assert.equal(get().runningCommands[key].id, 'kitty-a');
+  assert.equal(terminals.readTerminalPageState().activeTerminalId, 'script-a');
+  terminals.upsertTerminalPageSession({ id: 'terminal-b', cwd: '/other' });
+  const selected = terminals.readTerminalPageState();
+  refresh();
+  refresh();
+  start();
+  assert.equal(terminals.readTerminalPageState(), selected);
+  finish('script-a', 1);
+  runs.setState({ runs: [] });
+  assert.equal(get().runningCommands[key].id, 'kitty-a');
+  finish('kitty-a');
+  assert.equal(get().runningCommands[key], undefined);
+
+  // If the event was missed, the run snapshot must attach the tab only once.
+  managed.id = 'script-c';
+  managed.runId = 2;
+  launchKitty();
+  refresh();
+  assert.equal(terminals.readTerminalPageState().activeTerminalId, 'script-c');
+  terminals.selectTerminalPageSession('terminal-b');
+  const resumed = terminals.readTerminalPageState();
+  finish('kitty-a');
+  refresh();
+  assert.equal(get().runningCommands[key].id, 'script-c');
+  assert.equal(terminals.readTerminalPageState(), resumed);
+  runs.setState({ runs: [] });
+  assert.equal(get().runningCommands[key], undefined);
+});

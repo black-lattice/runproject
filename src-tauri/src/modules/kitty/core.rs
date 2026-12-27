@@ -1,76 +1,32 @@
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use serde::Serialize;
+use std::{
+    collections::HashMap,
+    process::Child,
+    sync::{Arc, LazyLock, Mutex},
+};
+use tauri::{AppHandle, Emitter};
 
-// Kitty标签页状态
-#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
-pub enum TabStatus {
-    Running,
-    Completed,
-    Error,
-    Terminated,
+#[derive(Clone)]
+pub(super) enum Target {
+    Window { socket: String, window_id: u64 },
+    Process(Arc<Mutex<Child>>),
 }
 
-impl TabStatus {
-    pub fn to_string(&self) -> &'static str {
-        match self {
-            TabStatus::Running => "running",
-            TabStatus::Completed => "completed",
-            TabStatus::Error => "error",
-            TabStatus::Terminated => "terminated",
-        }
-    }
-}
-
-// Kitty标签页信息
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Clone, Serialize)]
 pub struct KittyTab {
     pub id: String,
-    pub title: String,
     pub project_name: String,
     pub command_name: String,
     pub working_dir: String,
-    pub command: String,
-    pub socket_path: String,
-    pub status: TabStatus,
-    pub created_at: u64,
-    pub pid: Option<u32>,
+    #[serde(skip)]
+    pub(super) target: Target,
 }
 
-// Kitty实例配置
-#[derive(Debug, Clone)]
-pub struct KittyConfig {
-    pub socket_prefix: String,
-    pub max_retries: u32,
-    pub retry_delay_ms: u64,
-    pub config_file: Option<String>,
-}
+pub(super) static TABS: LazyLock<Mutex<HashMap<String, KittyTab>>> =
+    LazyLock::new(Default::default);
 
-impl Default for KittyConfig {
-    fn default() -> Self {
-        Self {
-            socket_prefix: "kitty-runproject".to_string(),
-            max_retries: 20,
-            retry_delay_ms: 500,
-            config_file: Some("NONE".to_string()),
-        }
+pub(super) fn finished(app: &AppHandle, id: &str) {
+    if TABS.lock().unwrap().remove(id).is_some() {
+        let _ = app.emit("command-finished", serde_json::json!({"sessionId":id}));
     }
-}
-
-// 全局Kitty管理器状态
-lazy_static::lazy_static! {
-    pub static ref KITTY_TAB_MANAGER: Arc<Mutex<HashMap<String, KittyTab>>> = Arc::new(Mutex::new(HashMap::new()));
-    pub static ref PROCESS_MANAGER: Arc<Mutex<HashMap<String, std::process::Child>>> = Arc::new(Mutex::new(HashMap::new()));
-}
-
-// 工具函数
-pub fn sanitize_command_id(command_id: &str) -> String {
-    command_id.replace('-', "_").replace(' ', "_")
-}
-
-pub fn get_current_timestamp() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
 }

@@ -16,17 +16,20 @@ export default function NodeVersionSelector({
 }) {
   const { environmentChoice, automatic, environment, miseConfig, miseAvailable, installableNode } = runtime;
   const auto = environmentChoice === 'auto';
-  const versions = new Set(installedVersions);
+  const versions = new Set(runtime.versions ?? installedVersions);
   if (!auto && !['mise', 'system'].includes(environment)) versions.add(environment);
   const miseLabel = miseAvailable === false ? '未检测到' : miseConfig || '项目环境';
-  const title = `${auto ? '自动 · ' : ''}${label(environment)}`;
+  const node = runtime.resolvedNode;
+  const selectedLabel = label(node?.version || environment);
+  const details = [auto ? '自动' : '', selectedLabel, runtime.environmentSource, node?.source];
+  const title = [...new Set(details.filter(Boolean))].join(' · ') + (node?.bin ? `\n${node.bin}` : '');
   const installLabel = `安装 Node.js ${installableNode}`;
   return (
     <div className="env-group">
       <Select value={auto ? 'auto' : environment} onValueChange={onVersionChange}>
         <SelectTrigger className="env-choice" aria-label="选择运行环境" title={title}>
           <Hexagon size={14} />
-          <SelectValue>{label(environment)}</SelectValue>
+          <SelectValue>{selectedLabel}{node?.source && ` · ${node.source}`}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="auto">自动 · {label(automatic)}</SelectItem>

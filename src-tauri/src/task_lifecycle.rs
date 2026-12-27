@@ -157,17 +157,14 @@ fn next_reminder(task: &Value, source: NaiveDate, target: NaiveDate) -> String {
     format!("{}{}", moved.format("%Y-%m-%d"), &reminder[10..])
 }
 
-pub(crate) fn apply(previous: &Value, next: &Value) -> Value {
-    apply_at(
-        previous,
-        next,
-        Local::now().date_naive(),
-        Local::now().timestamp_millis(),
-    )
+pub(crate) fn apply(previous: &Value, next: Value) -> Value {
+    let now = Local::now();
+    apply_at(previous, next, now.date_naive(), now.timestamp_millis())
 }
-fn apply_at(previous: &Value, next: &Value, today: NaiveDate, now: i64) -> Value {
-    let Some(tasks) = next["tasks"].as_array() else {
-        return next.clone();
+
+fn apply_at(previous: &Value, mut next: Value, today: NaiveDate, now: i64) -> Value {
+    let Some(tasks) = next["tasks"].as_array_mut() else {
+        return next;
     };
     let before: HashMap<_, _> = previous["tasks"]
         .as_array()
@@ -177,94 +174,121 @@ fn apply_at(previous: &Value, next: &Value, today: NaiveDate, now: i64) -> Value
         .collect();
     let mut ids: HashSet<_> = tasks.iter().map(|task| id(&task["id"])).collect();
     let mut additions = Vec::new();
-    let result: Vec<_> = tasks
-        .iter()
-        .map(|input| {
-            let mut task = input.clone();
-            let Some(before) = before.get(&id(&task["id"])) else {
-                return task;
-            };
-            if before["recurrenceNextId"]
+    for task in tasks.iter_mut() {
+        let Some(before) = before.get(&id(&task["id"])) else {
+            // Imported history must never acquire a completion date of today.
+            continue;
+        };
+        if completed(before) && !completed(task) {
+            if let Some(fields) = task.as_object_mut() {
+                fields.remove("completedAt");
+            }
+        } else if !completed(before)
+            && completed(task)
+            && (task["completedAt"].is_null() || task["completedAt"] == before["completedAt"])
+        {
+            // A UI toggle or undo may already supply the intended timestamp.
+            task["completedAt"] = json!(now);
+        }
+        if before["recurrenceNextId"]
+            .as_str()
+            .is_some_and(|value| !value.is_empty())
+        {
+            task["recurrenceNextId"] = before["recurrenceNextId"].clone();
+        }
+        if completed(before)
+            || before["deleted"] == true
+            || !completed(task)
+            || task["deleted"] == true
+            || task["recurrenceNextId"]
                 .as_str()
                 .is_some_and(|value| !value.is_empty())
-            {
-                task["recurrenceNextId"] = before["recurrenceNextId"].clone();
-            }
-            if completed(before)
-                || before["deleted"] == true
-                || !completed(&task)
-                || task["deleted"] == true
-                || task["recurrenceNextId"]
-                    .as_str()
-                    .is_some_and(|value| !value.is_empty())
-                || !supported(&task)
-            {
-                return task;
-            }
-            let Some(next_date) = next_date(&task, today) else {
-                return task;
-            };
-            let root = if !task["recurrenceRootId"].is_null() {
-                task["recurrenceRootId"].clone()
-            } else {
-                json!(id(&task["id"]))
-            };
-            let index = task["recurrenceIndex"]
-                .as_u64()
-                .filter(|index| *index <= 9_007_199_254_740_991)
-                .unwrap_or(0)
-                + 1;
-            let next_id = child_id(&root, index);
-            task["recurrenceNextId"] = json!(next_id);
-            if ids.contains(&next_id) {
-                return task;
-            }
-            let source = task["date"].as_str().and_then(date).unwrap_or(today);
-            let mut child = task.clone();
-            for field in [
-                "recurrenceNextId",
-                "completedAt",
-                "deletedAt",
-                "abandonedAt",
-            ] {
-                child.as_object_mut().unwrap().remove(field);
-            }
-            child["id"] = json!(next_id);
-            child["date"] = json!(next_date.format("%Y-%m-%d").to_string());
-            child["done"] = json!(false);
-            child["status"] = json!("pending");
-            child["deleted"] = json!(false);
-            child["createdAt"] = json!(now);
-            child["subtasks"] = reset_subtasks(&task["subtasks"], &next_id);
-            child["recurrenceRootId"] = root;
-            child["recurrenceIndex"] = json!(index);
-            child["recurrenceDay"] = json!(anchor_day(&task, source));
-            child["recurrenceScheduledDate"] = child["date"].clone();
-            child["reminder"] = json!(next_reminder(&task, source, next_date));
-            child["reminderNotified"] = json!("");
-            child["reminderAcknowledged"] = json!("");
-            ids.insert(next_id);
-            additions.push(child);
-            task
-        })
-        .collect();
-    additions.extend(result);
-    let mut data = next.clone();
-    data["tasks"] = json!(additions);
-    data
+            || !supported(task)
+        {
+            continue;
+        }
+        let Some(next_date) = next_date(task, today) else {
+            continue;
+        };
+        let root = if !task["recurrenceRootId"].is_null() {
+            task["recurrenceRootId"].clone()
+        } else {
+            json!(id(&task["id"]))
+        };
+        let index = task["recurrenceIndex"]
+            .as_u64()
+            .filter(|index| *index <= 9_007_199_254_740_991)
+            .unwrap_or(0)
+            + 1;
+        let next_id = child_id(&root, index);
+        task["recurrenceNextId"] = json!(next_id);
+        if ids.contains(&next_id) {
+            continue;
+        }
+        let source = task["date"].as_str().and_then(date).unwrap_or(today);
+        let mut child = task.clone();
+        for field in [
+            "recurrenceNextId",
+            "completedAt",
+            "deletedAt",
+            "abandonedAt",
+        ] {
+            child.as_object_mut().unwrap().remove(field);
+        }
+        child["id"] = json!(next_id);
+        child["date"] = json!(next_date.format("%Y-%m-%d").to_string());
+        child["done"] = json!(false);
+        child["status"] = json!("pending");
+        child["deleted"] = json!(false);
+        child["createdAt"] = json!(now);
+        child["subtasks"] = reset_subtasks(&task["subtasks"], &next_id);
+        child["recurrenceRootId"] = root;
+        child["recurrenceIndex"] = json!(index);
+        child["recurrenceDay"] = json!(anchor_day(task, source));
+        child["recurrenceScheduledDate"] = child["date"].clone();
+        child["reminder"] = json!(next_reminder(task, source, next_date));
+        child["reminderNotified"] = json!("");
+        child["reminderAcknowledged"] = json!("");
+        ids.insert(next_id);
+        additions.push(child);
+    }
+    if !additions.is_empty() {
+        additions.append(tasks);
+        *tasks = additions;
+    }
+    next
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     fn run(before: &Value, next: &Value, today: &str) -> Value {
-        apply_at(before, next, date(today).unwrap(), 100)
+        apply_at(before, next.clone(), date(today).unwrap(), 100)
     }
     fn done(task: &Value, today: &str) -> Value {
         let mut next = task.clone();
         next["done"] = json!(true);
         next["status"] = json!("done");
         run(&json!({"tasks":[task]}), &json!({"tasks":[next]}), today)
+    }
+    #[test]
+    fn completion_timestamp_follows_transitions_and_undo_preserves_original_time() {
+        let pending = json!({"tasks":[{"id":"a","status":"pending"}]});
+        let completed = json!({"tasks":[{"id":"a","status":"done"}]});
+        let original = run(&pending, &completed, "2026-09-01");
+        assert_eq!(original["tasks"][0]["completedAt"], 100);
+        let mut reopened = original.clone();
+        reopened["tasks"][0]["status"] = json!("pending");
+        let reopened = run(&original, &reopened, "2026-09-02");
+        assert!(reopened["tasks"][0].get("completedAt").is_none());
+        let mut undo = completed.clone();
+        undo["tasks"][0]["completedAt"] = json!(75);
+        assert_eq!(
+            run(&reopened, &undo, "2026-09-02")["tasks"][0]["completedAt"],
+            75
+        );
+        let historical = run(&json!({"tasks":[]}), &completed, "2026-09-03");
+        assert!(historical["tasks"][0].get("completedAt").is_none());
     }
     #[test]
     fn completion_preserves_extras_and_resets_nested_subtasks_and_reminders() {

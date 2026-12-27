@@ -52,7 +52,9 @@ export function createSyncedData({
     busy = true;
     try {
       if (!loaded) {
-        const sent = snapshot.data;
+        // A retry must still compare against the initial cache. The live
+        // snapshot can already contain edits from earlier failed attempts.
+        const sent = base;
         const result = await read();
         const data = result.initialized
           ? result.data

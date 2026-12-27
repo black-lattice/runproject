@@ -1,6 +1,7 @@
 //! Resolve tools without sourcing a login shell or evaluating project configuration during scans.
-use super::{nvm_manager, project_scanner};
+use super::project_scanner;
 mod launch;
+pub(crate) mod node;
 mod project;
 pub use project::ProjectRuntime;
 mod interactive;
@@ -12,6 +13,21 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+
+// Rust keeps canonical paths as run identities. Windows shells and .cmd
+// launchers expect ordinary drive/UNC paths, even for those same directories.
+pub(crate) fn shell_path(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(value) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        if let Some(share) = value.strip_prefix(r"UNC\") {
+            return PathBuf::from(format!(r"\\{share}"));
+        }
+        if matches!(value.as_bytes(), [letter, b':', b'\\', ..] if letter.is_ascii_alphabetic()) {
+            return PathBuf::from(value);
+        }
+    }
+    path.to_path_buf()
+}
 
 #[derive(Default)]
 pub struct Executables {
@@ -114,6 +130,8 @@ pub async fn get_project_runtime(
         json!({
             "packageManager": tools.package_manager,
             "nodeVersion": tools.node_version,
+            "defaultNode": node::system().map(|node| node.describe()),
+            "nodeInstallations": node::installed().iter().map(|node| node.describe()).collect::<Vec<_>>(),
             "miseConfig": tools.mise_config,
             "miseAvailable": installed.mise.is_some(),
             "bunAvailable": installed.bun.is_some(),
@@ -265,7 +283,14 @@ pub fn script_command(
     }
     match version {
         Some("mise" | "system" | "" | "auto") | None => Ok(command),
-        Some(v) => nvm_manager::wrap_command_with_node(&quote(v), &command),
+        Some(v) => {
+            let selected = node::resolve(Some(v))?.ok_or("项目 Node 版本不可用")?;
+            let dir = quote(&selected.bin.to_string_lossy());
+            #[cfg(windows)]
+            return Ok(format!("$env:Path = {dir} + ';' + $env:Path; {command}"));
+            #[cfg(unix)]
+            Ok(format!(r#"export PATH={dir}:"$PATH" && {command}"#))
+        }
     }
 }
 

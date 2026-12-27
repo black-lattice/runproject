@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowUpRight, Folder, Play, ChevronRight, Square } from 'lucide-react';
 import { useScriptRunStore } from '@/store/useScriptRunStore';
-import { isActiveRun, runStatusLabel } from '@/utils/scriptRuns';
+import { isActiveRun, runStatusLabel, runMatchesProject } from '@/utils/scriptRuns';
 import { trayProjects } from '@/utils/trayProjects';
 import useTrayProjects from './useTrayProjects';
 import './projects.css';
@@ -33,6 +33,7 @@ export default function TrayProjects({ onOpenProject } = {}) {
       const run = await invoke('start_project_script', {
         projectPath: project.path,
         script: command.name,
+        expectedScript: command.script,
       });
       setMessages((previous) => ({
         ...previous,
@@ -88,7 +89,7 @@ export default function TrayProjects({ onOpenProject } = {}) {
                   <ChevronRight size={12} className="tray-project-chevron" aria-hidden="true" />
                   <Folder size={14} aria-hidden="true" />
                   <strong>{project.name}</strong>
-                  {runs.some((run) => run.project.path === project.path && run.status === 'running') && (
+                  {runs.some((run) => runMatchesProject(run, project.path) && run.status === 'running') && (
                     <span
                       className="tray-project-running-dot"
                       role="img"
@@ -104,7 +105,7 @@ export default function TrayProjects({ onOpenProject } = {}) {
                       const key = `${project.path}::${command.name}`;
                       const run = runs.find(
                         (item) =>
-                          item.project.path === project.path &&
+                          runMatchesProject(item, project.path) &&
                           item.command.name === command.name &&
                           isActiveRun(item),
                       );
