@@ -27,6 +27,7 @@ description: "完成 RunProject 的问题定位、最小修复、验证、提交
 | 问题 | 入口 |
 | --- | --- |
 | 侧边栏与项目行 | `src/components/Sidebar.jsx`、`src/components/ProjectItem.jsx` |
+| 标题栏与侧栏调宽 | `src/components/TitleBar.jsx`、`src/components/SidebarLayout.jsx`、`src/hooks/useSidebar.js`、`tests/sidebarLayout.test.js` |
 | 布局、滚动与弹层 | `src/styles/layout.css`、`src/components/ui/scroll-area.jsx`、`src/components/ui/popover.jsx` |
 | 项目发现范围 | `src-tauri/src/modules/project_scanner.rs` |
 | 工作区刷新与持久化 | `src/pages/project/index.jsx`、`src-tauri/src/mcp/tools.rs`、`src-tauri/src/storage.rs` |
@@ -52,6 +53,8 @@ git diff --check
 `--release` 可复用本地 Rust 缓存，按实际缓存和耗时选择测试 profile。只检查修改文件的格式，不借机格式化无关代码。
 
 UI 变更在可用浏览器工具中验证项目实际使用的宽度，例如 208、240、248px；覆盖长名称、长标签、列表末尾、按钮交互及键盘操作。尽量复用已运行服务，清理自己创建的临时页面与服务。测试夹具不得覆盖真实用户数据。
+
+标题栏或侧栏布局变更时，拖动侧栏右边缘，检查主区跟随、松手保存、切页和重载恢复、键盘微调与双击复位。缩至 670px 再放宽，确认抽屉不覆盖桌面宽度偏好。终端页、待办分栏和收起侧栏时不显示分隔器。检查标题栏在深浅外观、窄窗口和 macOS 原生按钮预留区下的导航、托盘和设置是否可操作。
 
 浏览器通过不能证明已安装的 Tauri 客户端更新。Rust 扫描器的修改需要重新构建并重启原生应用；刷新网页不会更新 Rust 二进制。
 

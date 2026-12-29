@@ -5,7 +5,7 @@ const mainPages = Object.values(PAGE_CONFIGS).filter((page) => page.id !== 'sett
 
 export default function TabBar() {
   return (
-    <nav className="app-tabbar app-segments" aria-label="主导航" data-tauri-drag-region>
+    <nav className="app-tabbar" aria-label="主导航" data-tauri-drag-region>
       {mainPages.map(({ path, title, icon: Icon }) => (
         <NavLink key={path} to={path} aria-label={title} title={title}>
           <Icon size={15} aria-hidden="true" />

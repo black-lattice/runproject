@@ -13,7 +13,7 @@ const SettingsIcon = PAGE_CONFIGS.settings.icon;
 const macOverlay = isTauri() && /Mac/.test(navigator.platform);
 
 export default function TitleBar({ children }) {
-  const { open, toggle, closeDrawer } = useSidebar();
+  const { hasSidebar, open, toggle, closeDrawer } = useSidebar();
   const { pathname } = useLocation();
   const [trayOpen, setTrayOpen] = useState(false);
   const trayRef = useRef(null);
@@ -76,7 +76,7 @@ export default function TitleBar({ children }) {
 
   return (
     <header className={`app-titlebar${macOverlay ? ' mac-overlay' : ''}`} data-tauri-drag-region>
-      {pathname !== PAGE_CONFIGS.terminal.path && (
+      {hasSidebar && (
         <button
           className="app-tool"
           title="显示或隐藏侧栏"
@@ -84,7 +84,7 @@ export default function TitleBar({ children }) {
           aria-expanded={open}
           onClick={toggle}
         >
-          <PanelLeft size={18} />
+          <PanelLeft size={16} />
         </button>
       )}
       {children}
@@ -102,7 +102,7 @@ export default function TitleBar({ children }) {
               setTrayOpen(!trayOpen);
             }}
           >
-            <PanelTop size={18} />
+            <PanelTop size={16} />
             <span>托盘</span>
           </button>
           {trayOpen && (
@@ -112,7 +112,7 @@ export default function TitleBar({ children }) {
           )}
         </div>
         <NavLink className="app-tool" to={PAGE_CONFIGS.settings.path} aria-label="设置" title="设置">
-          <SettingsIcon size={18} />
+          <SettingsIcon size={16} />
         </NavLink>
       </div>
     </header>

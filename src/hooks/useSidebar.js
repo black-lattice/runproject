@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { PAGE_CONFIGS } from '../config/routes';
 
 export const SidebarContext = createContext(null);
 export const useSidebar = () => useContext(SidebarContext);
@@ -36,11 +37,12 @@ export function useSidebarState() {
     return () => window.removeEventListener('keydown', onEscape);
   }, [drawerOpen]);
 
-  const open = !splitView && (compact ? drawerOpen : desktopOpen);
+  const hasSidebar = pathname !== PAGE_CONFIGS.terminal.path;
+  const open = hasSidebar && !splitView && (compact ? drawerOpen : desktopOpen);
   const toggle = () => {
     setSplitView(false);
     if (compact) setDrawerOpen(!open);
     else setDesktopOpen(!open);
   };
-  return { open, toggle, compact, closeDrawer, splitView, setSplitView };
+  return { hasSidebar, open, toggle, compact, closeDrawer, splitView, setSplitView };
 }

@@ -4,6 +4,7 @@ import { HashRouter as Router } from 'react-router-dom';
 import { Toaster } from './components/ui/toaster';
 import TabBar from './components/TabBar';
 import TitleBar from './components/TitleBar';
+import SidebarLayout from './components/SidebarLayout';
 import { AppRouter } from './router';
 import { useAppStore } from './store/useAppStore';
 import ReminderBridge from './components/ReminderBridge';
@@ -20,12 +21,9 @@ function AppShell() {
 				<TitleBar>
 					<TabBar />
 				</TitleBar>
-				<div className="relative flex-1 overflow-hidden">
-					{sidebar.compact && sidebar.open && (
-						<button className="sidebar-backdrop" aria-label="收起侧栏" onClick={sidebar.closeDrawer} />
-					)}
+				<SidebarLayout>
 					<AppRouter />
-				</div>
+				</SidebarLayout>
 				<Toaster />
 			</div>
 		</SidebarContext.Provider>
