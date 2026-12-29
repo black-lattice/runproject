@@ -11,6 +11,7 @@ const EDITOR_ICONS = { trae: traeIcon, cursor: cursorIcon };
 
 export default function GitWorktreeDialog({
   isOpen,
+  project,
   onClose,
   worktrees,
   loading,
@@ -98,7 +99,7 @@ export default function GitWorktreeDialog({
           if (!pending) setPreview(null);
         }}
       >
-        <h2 id="worktree-delete-title" className="text-lg font-semibold">删除 Worktree？</h2>
+        <h2 id="worktree-delete-title" className="text-base font-semibold">删除 Worktree？</h2>
         <p className="mt-3 break-all text-sm">将永久删除此目录及其中的文件。分支会保留。</p>
         <p className="mt-3 break-all text-sm font-medium">{preview.branch || 'HEAD'}</p>
         <p className="mt-1 break-all text-xs font-mono text-muted-foreground">{preview.path}</p>
@@ -152,17 +153,21 @@ export default function GitWorktreeDialog({
       onCancel={onClose}
     >
       <header className="flex items-center justify-between">
-        <h2 id="worktree-title" className="text-lg font-semibold">
+        <h2 id="worktree-title" className="text-base font-semibold">
           Git Worktree 管理
         </h2>
         <button type="button" className="project-tool" aria-label="关闭" onClick={onClose}>
           <X size={17} />
         </button>
       </header>
-      <p className="text-xs text-muted-foreground mt-1">为不同分支创建独立的工作目录。</p>
-      <form className="flex flex-wrap gap-2 my-6" onSubmit={create}>
+      <p className="mt-1 text-xs text-muted-foreground">为不同分支创建独立的工作目录。</p>
+      {project && (
+        <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{project.path}</p>
+      )}
+      <form className="worktree-create" onSubmit={create}>
         <select
-          className="flex-1 min-w-36 rounded-lg bg-muted px-2 h-9 text-sm"
+          className="min-w-0 rounded-md bg-muted px-2"
+          title={selectedBranch || '选择分支'}
           value={selectedBranch}
           onChange={selectBranch}
           aria-label="选择分支"
@@ -180,9 +185,9 @@ export default function GitWorktreeDialog({
           placeholder="Worktree 名称（自动生成）"
           value={worktreeName}
           onChange={(event) => setWorktreeName(event.target.value)}
-          className="min-w-40 flex-1 bg-muted border-0"
+          className="bg-muted px-2"
         />
-        <Button type="submit" disabled={loading || pending || !selectedBranch || !worktreeName}>
+        <Button size="sm" type="submit" disabled={loading || pending || !selectedBranch || !worktreeName}>
           <Plus size={15} />
           创建
         </Button>
@@ -201,10 +206,10 @@ export default function GitWorktreeDialog({
       <ul className="divide-y divide-border/60">
         {worktrees.map((tree) => (
           <li key={tree.path} className="flex items-center justify-between gap-3 flex-wrap py-3">
-            <div className="flex-1 min-w-36">
-              <div className="flex gap-2 items-center text-sm">
+            <div className="min-w-0 max-w-full flex-[1_1_15rem]">
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
                 <GitBranch size={14} className="shrink-0 text-muted-foreground" />
-                <span className="break-all">{tree.branch || 'HEAD'}</span>
+                <span className="min-w-0 flex-1 break-all">{tree.branch || 'HEAD'}</span>
                 {tree.is_main && <span className="text-xs text-primary whitespace-nowrap">主目录</span>}
                 {tree.is_current && !tree.is_main && <span className="text-xs text-primary whitespace-nowrap">当前目录</span>}
                 {tree.is_detached && (
@@ -213,7 +218,7 @@ export default function GitWorktreeDialog({
               </div>
               <p className="mt-1 text-xs font-mono text-muted-foreground break-all">{tree.path}</p>
             </div>
-            <div className="flex gap-1 ml-auto">
+            <div className="ml-auto flex flex-wrap gap-1">
               {editors.map((editor) => (
                 <button
                   className="project-tool"
@@ -238,7 +243,7 @@ export default function GitWorktreeDialog({
               {!tree.is_main && !tree.is_current && (
                 <button
                   type="button"
-                  className="project-tool remove"
+                  className="project-tool remove ml-2"
                   disabled={pending || loading}
                   onClick={() => checkRemoval(tree.path)}
                   aria-label="删除 Worktree"

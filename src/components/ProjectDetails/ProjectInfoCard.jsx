@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { RefreshCw, Info } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
+import ProjectTip from "./ProjectTip";
 import DebugInfoPanel from "./DebugInfoPanel";
 import GitBranchSelector from "./GitBranchSelector";
 import NodeVersionSelector from "./NodeVersionSelector";
@@ -117,22 +118,23 @@ function ProjectInfoCard({
   };
 
   return (
-    <section aria-label="项目详情">
+    <section className="project-info" aria-label="项目详情">
       <div className="project-heading">
         <span className="project-folder" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate" title={project.name}>
             {project.name}
           </h2>
-          <button
-            type="button"
-            className="project-path"
-            onClick={handleCopyProjectPath}
-            title={project.path}
-            aria-label="复制项目地址"
-          >
-            {project.path}
-          </button>
+          <ProjectTip item={project}>
+            <button
+              type="button"
+              className="project-path"
+              onClick={handleCopyProjectPath}
+              aria-label="复制项目地址"
+            >
+              {project.path}
+            </button>
+          </ProjectTip>
         </div>
         <div className="project-actions">
           <OpenProjectFolderButton
@@ -161,7 +163,7 @@ function ProjectInfoCard({
             aria-expanded={showDebugInfo}
             onClick={onToggleDebugInfo}
           >
-            <Info size={17} />
+            <Info size={16} />
           </button>
         </div>
       </div>
@@ -184,7 +186,7 @@ function ProjectInfoCard({
         />
 
         {runtime && (
-          <>
+          <div className="env-group env-runtimes">
             <NodeVersionSelector
               runtime={runtime}
               installedVersions={installedVersions}
@@ -194,7 +196,7 @@ function ProjectInfoCard({
             />
 
             <PackageManagerBadge runtime={runtime} onChange={onManagerChange} />
-          </>
+          </div>
         )}
       </div>
       {(runtime?.missingMise || runtime?.missingBun) && (
@@ -220,6 +222,7 @@ function ProjectInfoCard({
       {showWorktreeDialog && (
         <GitWorktreeDialog
           isOpen
+          project={project}
           onClose={() => setShowWorktreeDialog(false)}
           worktrees={worktrees}
           branches={branches}

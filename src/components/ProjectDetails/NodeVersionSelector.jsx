@@ -1,5 +1,6 @@
 import { Download, Hexagon } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
+import EnvironmentMenu from './EnvironmentMenu';
 
 function label(value) {
   if (value === 'system') return '系统默认';
@@ -28,10 +29,10 @@ export default function NodeVersionSelector({
     <div className="env-group">
       <Select value={auto ? 'auto' : environment} onValueChange={onVersionChange}>
         <SelectTrigger className="env-choice" aria-label="选择运行环境" title={title}>
-          <Hexagon size={14} />
+          <Hexagon className="node-icon" size={14} />
           <SelectValue>{selectedLabel}{node?.source && ` · ${node.source}`}</SelectValue>
         </SelectTrigger>
-        <SelectContent>
+        <EnvironmentMenu label="运行环境">
           <SelectItem value="auto">自动 · {label(automatic)}</SelectItem>
           <SelectItem value="mise">mise · {miseLabel}</SelectItem>
           <SelectItem value="system">系统默认</SelectItem>
@@ -40,7 +41,7 @@ export default function NodeVersionSelector({
             <SelectItem key={version} value={version}>Node {version}</SelectItem>
           ))}
           {isLoadingVersions && <SelectItem disabled value="loading">正在检测 Node 版本…</SelectItem>}
-        </SelectContent>
+        </EnvironmentMenu>
       </Select>
       {!isLoadingVersions && installableNode && (
         <button

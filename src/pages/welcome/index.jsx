@@ -36,7 +36,7 @@ function discardDraft(group) {
   if (activeDraftGroup === group) activeDraftGroup = null;
 }
 
-function AddButton({ onClick, disabled, size = 19 }) {
+function AddButton({ onClick, disabled }) {
   return (
     <button
       className="todo-add"
@@ -45,7 +45,7 @@ function AddButton({ onClick, disabled, size = 19 }) {
       aria-keyshortcuts="n"
       title="添加待办（N）"
     >
-      <Plus size={size} aria-hidden />
+      <Plus size={16} aria-hidden />
       添加待办
     </button>
   );
@@ -54,10 +54,9 @@ function AddButton({ onClick, disabled, size = 19 }) {
 function Heading({ icon, title, date, count }) {
   return (
     <div className="todo-heading">
-      <TodoIcon name={icon} size={count == null ? 31 : 29} />
+      <TodoIcon name={icon} />
       <h2 title={title}>{title}</h2>
-      {date && <span>{date}</span>}
-      {count != null && <small>{count}</small>}
+      <span>{date || count}</span>
     </div>
   );
 }
@@ -94,7 +93,7 @@ export default function TodoPage() {
   const isToday = current === "today";
   const dual = isToday && splitView;
   const date = new Date(now);
-  const dateLabel = `${date.getMonth() + 1}月${date.getDate()}日　周${"日一二三四五六"[date.getDay()]}`;
+  const dateLabel = `${date.getMonth() + 1}月${date.getDate()}日周${"日一二三四五六"[date.getDay()]}`;
 
   // 只在初次读取后选择默认页。完成最后一项时保留当前位置。
   useEffect(() => {
@@ -223,15 +222,12 @@ export default function TodoPage() {
         key={id}
         aria-label={folder?.name ?? plans[id] ?? views[id]}
       >
-        {dual ? (
-          <Heading icon={id} title={plans[id]} count={items.length} />
-        ) : (
-          id === "night" && (
-            <h3>
-              <TodoIcon name="night" size={19} />
-              今晚
-            </h3>
-          )
+        {(dual || id === "night") && (
+          <h3>
+            <TodoIcon name={id === "night" ? "night" : "day"} />
+            {plans[id]}
+            {dual && <small>{items.length}</small>}
+          </h3>
         )}
         {adding && editing}
         <ul aria-label="待办列表">
@@ -264,7 +260,6 @@ export default function TodoPage() {
         )}
         {dual && !adding && (
           <AddButton
-            size={17}
             disabled={disabled}
             onClick={() => start(null, id)}
           />
@@ -293,35 +288,30 @@ export default function TodoPage() {
           ref={content}
           className={dual ? "todo-content is-dual" : "todo-content"}
         >
-          {!dual && (
-            <Heading
-              icon={folder ? "folder" : current}
-              title={folder?.name ?? views[current]}
-              date={isToday && dateLabel}
-            />
-          )}
+          <Heading
+            icon={folder ? "folder" : current}
+            title={folder?.name ?? views[current]}
+            date={isToday && dateLabel}
+            count={(folder?.items ?? groups[current]).length}
+          />
           {loading ? (
             <p role="status" className="todo-empty">
               正在加载待办…
             </p>
           ) : (
-            <>
+            <div className="todo-groups">
               {renderGroup(current, folder?.items ?? groups[current])}
               {isToday &&
                 (groups.night.length > 0 ||
                   dual ||
                   editor?.group === "night") &&
                 renderGroup("night", groups.night)}
-            </>
+            </div>
           )}
         </div>
         <footer>
-          {dual ? (
-            <span>{dateLabel}</span>
-          ) : (
-            current !== "done" && (
-              <AddButton disabled={disabled} onClick={() => start()} />
-            )
+          {!dual && current !== "done" && (
+            <AddButton disabled={disabled} onClick={() => start()} />
           )}
           {isToday && (
             <div className="todo-views">
@@ -331,7 +321,7 @@ export default function TodoPage() {
                 aria-pressed={!dual}
                 onClick={() => setSplitView(false)}
               >
-                <List size={18} />
+                <List size={16} />
               </button>
               <button
                 aria-label="分栏视图"
@@ -339,7 +329,7 @@ export default function TodoPage() {
                 aria-pressed={dual}
                 onClick={() => setSplitView(true)}
               >
-                <Columns2 size={18} />
+                <Columns2 size={16} />
               </button>
             </div>
           )}

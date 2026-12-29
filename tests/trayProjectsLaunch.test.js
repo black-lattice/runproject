@@ -41,12 +41,13 @@ function fixture(invoke) {
     if (name.endsWith('.css')) return {};
     return require(name);
   } });
-  const render = () => { cursor = 0; return module.exports.default(); };
+  const render = (props) => { cursor = 0; return module.exports.default(props); };
   return { render, store, snapshot, get refreshCount() { return refreshCount; } };
 }
 function nodes(tree) {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   if (!tree || typeof tree !== 'object') return [];
+  if (tree.type?.name === 'TrayRunActions') return nodes(tree.type(tree.props));
   return [tree, ...nodes(tree.props?.children)];
 }
 const launch = env => nodes(env.render()).find(node => node.props?.['aria-label'] === '启动 RunProject dev');
@@ -120,4 +121,9 @@ test('canonical run paths still allow stopping via the registered alias', () => 
   env.store.runs = [{ id: 'script-demo', project: actual, command: project.commands[0], status: 'running' }];
   assert.equal(launch(env).props.disabled, true);
   assert.ok(nodes(env.render()).some(node => node.props?.['aria-label'] === '停止 RunProject dev'));
+  let target;
+  const tree = env.render({ onOpenProject: value => { target = value; } });
+  nodes(tree).find(node => node.props?.['aria-label'] === '查看 RunProject dev 日志').props.onClick();
+  assert.equal(target.runId, 'script-demo');
+  assert.deepEqual([...target.paths], [project.path, actual.path]);
 });

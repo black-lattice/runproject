@@ -69,48 +69,50 @@ export default function TodoSidebar({
   disabled,
 }) {
   const [creating, setCreating] = useState(false);
-  const counts = {
-    today: workspace.todayCount,
-    inbox: workspace.groups.inbox.length,
-  };
   return (
     <aside aria-label="待办导航" className="app-sidebar todo-sidebar">
-      {Object.entries(views).map(([id, label]) => (
-        <button
-          key={id}
-          className={id === "inbox" ? "todo-nav todo-inbox" : "todo-nav"}
-          aria-current={current === id ? "page" : undefined}
-          onClick={() => onChoose(id)}
-        >
-          <TodoIcon name={id} />
-          <span>{label}</span>
-          {counts[id] > 0 && <small>{counts[id]}</small>}
-        </button>
-      ))}
-      <h3>清单</h3>
-      {Array.from(
-        workspace.folders.values(),
-        ({ name, completed, items }, index) => {
-          const progress = completed / (items.length + completed || 1);
-          const id = `list:${name}`;
+      <div className="todo-nav-scroll">
+        {Object.entries(views).map(([id, label]) => {
+          const count = id === "today" ? workspace.todayCount : workspace.groups[id].length;
           return (
             <button
               key={id}
               className="todo-nav"
-              title={name}
               aria-current={current === id ? "page" : undefined}
               onClick={() => onChoose(id)}
             >
-              <i
-                className={`todo-disc color-${index % 4}`}
-                aria-hidden
-                style={{ "--progress": `${progress * 100}%` }}
-              />
-              <span>{name}</span>
+              <TodoIcon name={id} />
+              <span>{label}</span>
+              {count > 0 && <small>{count}</small>}
             </button>
           );
-        },
-      )}
+        })}
+        <h3>清单</h3>
+        {Array.from(
+          workspace.folders.values(),
+          ({ name, completed, items }, index) => {
+            const progress = completed / (items.length + completed || 1);
+            const id = `list:${name}`;
+            return (
+              <button
+                key={id}
+                className="todo-nav"
+                title={name}
+                aria-current={current === id ? "page" : undefined}
+                onClick={() => onChoose(id)}
+              >
+                <i
+                  className={`todo-disc color-${index % 2}`}
+                  aria-hidden
+                  style={{ "--progress": `${progress * 100}%` }}
+                />
+                <span>{name}</span>
+                {items.length > 0 && <small>{items.length}</small>}
+              </button>
+            );
+          },
+        )}
+      </div>
       <button
         type="button"
         disabled={disabled}

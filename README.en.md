@@ -52,7 +52,7 @@ Install the runtime and package manager your scripts need. You can use Bun direc
 1. Open Project Management (项目管理) and select Add Workspace (添加工作区) to choose a directory containing your projects.
 2. Select a project in the sidebar to see its scripts, environment, package manager, and Git information.
 3. Keep automatic detection or choose an environment and a package manager, then use a script's run button to start it.
-4. Inspect status and logs in the run overview, stop or restart scripts as needed, and expand the terminal panel for further terminal work.
+4. Check the latest result and logs for a built-in script in its row. Use Running (运行中) or Recently finished (最近结束) in the bottom bar to review runs across projects, stop scripts, or restart them.
 5. Add tags to workspaces, projects, and scripts to make them easier to find.
 6. After editing `package.json`, use Refresh (刷新) in the project details to reload its information.
 

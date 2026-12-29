@@ -177,13 +177,13 @@ button:disabled,
 .app-tray-popup {
   position: absolute;
   z-index: 60;
-  top: calc(100% + 6px);
-  right: 12px;
-  width: min(400px, 100vw - 24px);
-  height: min(480px, 100vh - 72px);
-  border-radius: 15px;
+  top: calc(100% + 5px);
+  right: 8px;
+  width: min(376px, 100vw - 16px);
+  height: auto;
+  border-radius: 12px;
   box-shadow:
-    0 14px 46px #0003,
+    var(--shadow-popover),
     0 0 0 1px hsl(var(--foreground) / 0.08);
   overflow: hidden;
   user-select: text;

@@ -8,22 +8,12 @@ const options = [
   { value: 'dark', label: '深色' },
 ];
 
-function Desktop({ night = false }) {
-  return (
-    <span className={night ? 'desktop night' : 'desktop'}>
-      <span className="desk-box">
-        <i />
-      </span>
-    </span>
-  );
-}
-
 export function AppearanceSettings() {
   const { preference, isDark, setPreference, accent, setAccent, saveError } = useAppAppearance();
   return (
     <section className="appearance-settings" aria-label="外观偏好">
       <h3>界面主题</h3>
-      <div className="settings-section themes" role="group" aria-label="界面主题">
+      <div className="themes" role="group" aria-label="界面主题">
         {options.map(({ value, label }) => (
           <button
             key={value}
@@ -31,34 +21,31 @@ export function AppearanceSettings() {
             aria-pressed={preference === value}
             onClick={() => setPreference(value)}
           >
-            <span className="desk" aria-hidden="true">
-              {value !== 'dark' && <Desktop />}
-              {value !== 'light' && <Desktop night />}
+            <span className="desk" data-preview={value} aria-hidden="true">
+              <i />
+              {value === 'system' && <i />}
             </span>
             {label}
           </button>
         ))}
       </div>
-      <div className="settings-section settings-row accent-box">
-        <h3>强调色</h3>
-        <div className="swatches" role="group" aria-label="强调色">
-          {ACCENT_COLORS.map(({ value, label, swatch }) => (
-            <button
-              key={value}
-              type="button"
-              aria-label={label}
-              title={label}
-              aria-pressed={accent === value}
-              onClick={() => setAccent(value)}
-            >
-              <span style={{ '--chip': swatch }}>
-                {accent === value && <Check size={13} strokeWidth={3} />}
-              </span>
-            </button>
-          ))}
-        </div>
+      <h3>强调色</h3>
+      <div className="swatches" role="group" aria-label="强调色">
+        {ACCENT_COLORS.map(({ value, label, swatch }) => (
+          <button
+            key={value}
+            type="button"
+            aria-label={label}
+            title={label}
+            style={{ '--chip': swatch }}
+            aria-pressed={accent === value}
+            onClick={() => setAccent(value)}
+          >
+            {accent === value && <Check size={16} aria-hidden />}
+          </button>
+        ))}
       </div>
-      <p className="settings-caption" aria-live="polite">
+      <p className="sr-only" aria-live="polite">
         {preference === 'system' ? '跟随系统，当前为' : '当前为'}
         {isDark ? '深色' : '浅色'}外观。偏好保存在本机。
       </p>

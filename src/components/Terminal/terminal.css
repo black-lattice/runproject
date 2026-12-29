@@ -1,21 +1,22 @@
 .term-workspace {
-  --term-control: 33px;
+  --term-pane: color-mix(in srgb, hsl(var(--background)) 75%, hsl(var(--sidebar)));
   --term-padding: 18px 22px;
-  --tab-width: 189px;
-  container-type: inline-size;
+  container: terminal / size;
   display: flex;
   flex-direction: column;
-  min-height: 0;
   min-width: 0;
   height: 100%;
-  background: hsl(var(--card));
+  overflow: auto;
+  background: var(--term-pane);
   color: hsl(var(--foreground));
 }
 
+.dark .term-workspace {
+  --term-pane: hsl(var(--sidebar));
+}
+
 .term-workspace.is-compact {
-  --term-control: 28px;
-  --term-padding: 9px 16px;
-  --tab-width: 156px;
+  --term-padding: 8px 16px;
 }
 
 .term-toolbar,
@@ -26,81 +27,99 @@
 .term-tool,
 .term-location,
 .term-status,
-.term-dock-toggle {
+.term-run,
+.term-dock-bar,
+.term-dock-toggle,
+.term-dock-actions {
   display: flex;
   align-items: center;
-  flex-shrink: 0;
-  gap: 7px;
+  flex: none;
+  gap: 6px;
   font-size: 12px;
   color: hsl(var(--muted-foreground));
 }
 
 .term-toolbar {
+  min-height: 39px;
   background: hsl(var(--chrome));
-  border-bottom: 1px solid hsl(var(--border) / 0.75);
-  padding: 6px 10px;
-}
-
-.is-compact .term-toolbar {
-  padding: 3px 7px;
+  border-bottom: 1px solid hsl(var(--border));
+  padding: 3px 8px;
 }
 
 .term-sessions {
   flex: 1;
   min-width: 0;
-  gap: 4px;
+  gap: 3px;
   padding: 2px;
   overflow-x: auto;
 }
 
 .term-tab {
-  flex: 0 1 var(--tab-width);
-  min-width: 110px;
-  height: var(--term-control);
+  max-width: min(236px, 100%);
   gap: 2px;
-  border-radius: 8px;
-  padding: 0 5px 0 10px;
+  padding: 0 3px 0 7px;
+  height: 28px;
+  border-radius: 6px;
   user-select: none;
+  -webkit-user-select: none;
+}
+
+.term-tab,
+.term-tool,
+.term-dock-toggle {
+  transition: color 120ms ease, background-color 120ms ease;
 }
 
 .term-tab:hover,
 .term-tool:hover:enabled,
 .term-dock-toggle:hover {
   color: hsl(var(--foreground));
-  background: hsl(var(--muted));
+  background: hsl(var(--foreground) / 0.06);
 }
 
 .term-tab.is-active {
-  background: hsl(var(--card));
+  background: hsl(var(--background));
   color: hsl(var(--foreground));
-  font-weight: 500;
-  box-shadow: 0 0 0 1px hsl(var(--border) / 0.7), 0 1px 3px hsl(var(--foreground) / 0.06);
+  font-weight: 550;
+  box-shadow: 0 0 0 1px hsl(var(--border)), 0 1px 3px #0001;
 }
 
-.term-workspace button:focus-visible {
+.term-workspace button:focus-visible,
+.term-dock-toggle:focus-visible {
   outline-offset: -2px;
 }
 
 .term-select {
   min-width: 0;
   height: 100%;
-  flex: 1;
+  flex: auto;
   color: inherit;
   border-radius: 5px;
 }
 
-.term-select svg,
-.term-location svg {
+/* 长项目名优先截断，保留相邻标签中用于区分脚本的命令名。 */
+.term-project {
+  max-width: 60%;
+  flex-shrink: 3;
+}
+
+.term-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.term-location svg,
+.term-status svg {
   flex: none;
 }
 
 .term-actions {
-  gap: 1px;
+  gap: 2px;
 }
 
 .term-tool {
-  width: var(--term-control);
-  height: var(--term-control);
+  width: 28px;
+  height: 28px;
   justify-content: center;
   border-radius: 6px;
 }
@@ -110,42 +129,67 @@
 }
 
 .term-tab .term-close {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
+}
+
+@media (hover: hover) {
+  .term-tab:not(:hover, :focus-within) .term-close {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .term-close:hover:enabled {
   color: hsl(var(--destructive));
+  background: hsl(var(--destructive) / 0.1);
+}
+
+.term-tool:active:enabled,
+.term-dock-toggle:active {
+  background: hsl(var(--foreground) / 0.1);
 }
 
 .term-location {
   min-width: 0;
-  padding: 9px 22px;
-  border-bottom: 1px solid hsl(var(--border) / 0.55);
+  min-height: 36px;
+  padding: 0 15px;
+  font-size: 11.5px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.term-workspace:not(.is-compact) .term-location {
   font-family: var(--font-mono);
 }
 
 .term-status {
   margin-left: auto;
   font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  gap: 5px;
 }
 
-.term-status[data-state="failed"] {
+.term-workspace [data-state='failed'] {
   color: hsl(var(--destructive));
+}
+
+.term-workspace :is([data-state='running'], [data-state='succeeded']) {
+  color: hsl(var(--success));
 }
 
 .term-dot {
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: hsl(var(--success));
+  background: currentColor;
 }
 
 .term-console {
   flex: 1;
   position: relative;
-  min-height: 0;
+  min-height: 48px;
   overflow: hidden;
 }
 
@@ -155,11 +199,42 @@
   padding: var(--term-padding);
 }
 
+.term-workspace .terminal-surface {
+  background-color: var(--term-pane);
+}
+
 .term-workspace .xterm .xterm-helper-textarea {
   border: none;
   box-shadow: none;
   outline: none;
   padding: 0;
+}
+
+.term-log-warning {
+  color: hsl(var(--warning));
+  font-size: 12px;
+  padding-bottom: 4px;
+}
+
+.term-run {
+  border-top: 1px solid hsl(var(--border));
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 12px;
+}
+
+.term-run .script-run-actions {
+  flex: none;
+}
+
+.term-run .run-tool:not(.stop) {
+  color: hsl(var(--primary));
+}
+
+.term-run .run-tool {
+  height: 27px;
+  padding: 0 8px;
+  gap: 5px;
 }
 
 .term-blank {
@@ -170,53 +245,98 @@
   flex-direction: column;
   align-items: center;
   justify-content: safe center;
-  padding: 16px;
-  gap: 12px;
+  padding: 12px;
+  gap: 9px;
+  font-size: 13px;
   color: hsl(var(--muted-foreground));
 }
 
-.term-dock-toggle {
-  width: 100%;
+.term-dock-bar {
   height: 34px;
-  padding: 0 15px;
+  padding: 0 12px;
+  justify-content: space-between;
   background: hsl(var(--chrome));
 }
 
-@container (max-width: 520px) {
-  .term-workspace .term-toolbar {
+#project-terminal-panel:not([hidden]) + .term-dock-bar {
+  border-top: 1px solid hsl(var(--border));
+}
+
+.term-dock-toggle {
+  height: 25px;
+  padding: 0 6px;
+  border-radius: 6px;
+}
+
+.term-dock-actions {
+  position: relative;
+  gap: 4px;
+}
+
+@container terminal (max-width: 520px) {
+  .term-toolbar {
     gap: 2px;
     padding-inline: 4px;
   }
 
-  .term-workspace .term-tab {
-    min-width: 98px;
-    padding-left: 7px;
-  }
-
   .term-location {
-    padding: 7px 12px;
+    padding-inline: 10px;
+    gap: 4px;
   }
 
   .term-viewport {
-    padding-inline: 12px;
+    padding-inline: 10px;
   }
 
-  .is-compact .term-status {
-    display: none;
+  .term-run {
+    padding-inline: 8px;
+  }
+
+  .term-run .run-tool {
+    padding: 0 5px;
+  }
+}
+
+@container terminal (max-height: 205px) {
+  .term-toolbar {
+    padding-block: 0;
+    min-height: 33px;
+  }
+
+  .term-location {
+    min-height: 25px;
+  }
+
+  .term-run {
+    min-height: 30px;
+  }
+
+  .term-viewport {
+    padding-block: 4px;
+  }
+}
+
+@media (max-width: 405px) {
+  .term-dock-bar {
+    padding: 0 5px;
+    gap: 2px;
+  }
+
+  .term-dock-toggle {
+    padding: 0 4px;
+    gap: 4px;
   }
 }
 
 @media (pointer: coarse) {
-  .term-workspace .term-toolbar {
-    --term-control: 44px;
-  }
-
-  .term-workspace .term-tab {
-    min-width: 124px;
-  }
-
+  .term-tab,
+  .term-tool,
   .term-tab .term-close {
-    width: 44px;
-    height: 44px;
+    height: 40px;
+  }
+
+  .term-tool,
+  .term-tab .term-close {
+    width: 40px;
   }
 }

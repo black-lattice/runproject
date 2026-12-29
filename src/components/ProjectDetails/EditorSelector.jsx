@@ -2,12 +2,12 @@ import { invoke } from '@tauri-apps/api/core';
 import { Code2 } from 'lucide-react';
 import {
   Select,
-  SelectContent,
   SelectItem,
   SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import EnvironmentMenu from './EnvironmentMenu';
 import { useToast } from '@/hooks/use-toast';
 
 export default function EditorSelector({
@@ -45,7 +45,7 @@ export default function EditorSelector({
         <Code2 size={14} />
         <SelectValue placeholder={isLoadingEditors ? '检测中…' : selected?.name || '编辑器'} />
       </SelectTrigger>
-      <SelectContent>
+      <EnvironmentMenu label="编辑器">
         {editors.map((editor) => (
           <SelectItem key={editor.id} value={editor.id}>
             {editor.name}
@@ -53,7 +53,7 @@ export default function EditorSelector({
         ))}
         {editors.length > 0 && <SelectSeparator />}
         <SelectItem value="refresh">重新检测编辑器</SelectItem>
-      </SelectContent>
+      </EnvironmentMenu>
     </Select>
   );
 }

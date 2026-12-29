@@ -1,30 +1,48 @@
 import { useEffect, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { ChevronDown, RotateCw, Square, Terminal } from 'lucide-react';
+import { CircleAlert, History, RotateCw, Square, SquareTerminal } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import { flushProjectData } from '@/store/dataSync';
 import { useAppStore } from '@/store/useAppStore';
 import { useScriptRunStore } from '@/store/useScriptRunStore';
 import { findRunProject, isActiveRun, runDuration, runStatusLabel } from '@/utils/scriptRuns';
-import { openProjectTerminal } from '@/store/useTerminalPanelStore';
+import { openLog } from './openLog';
 import { useToast } from '@/hooks/use-toast';
 import './styles.css';
 
-function openLog(run) {
-  openProjectTerminal({
-    id: run.id,
-    title: `${run.project.name}-${run.command.name}`,
-    cwd: run.project.path,
-    viewLog: !isActiveRun(run),
-  });
+export function RunLogButton({ run, compact, onSelect }) {
+  return (
+    <button
+      type="button"
+      className={compact ? 'project-tool' : 'run-tool'}
+      onClick={() => {
+        openLog(run);
+        onSelect?.();
+      }}
+      aria-label={`查看 ${run.project.name} ${run.command.name} 日志`}
+      title="查看日志"
+    >
+      <SquareTerminal size={15} />
+      {!compact && '日志'}
+    </button>
+  );
 }
 
-export function RunControls({ run, compact = false, restartDisabled = false }) {
+export function RunControls({
+  run,
+  compact = false,
+  restartDisabled = false,
+  hideLog = false,
+  onSelect,
+}) {
   const { toast } = useToast();
   const operation = useScriptRunStore((state) => state.pending[run.id]);
   const error = useScriptRunStore((state) => state.error);
   const perform = useScriptRunStore((state) => state.perform);
-  const busy = Boolean(operation || run.restartPending || (run.status === 'stopping' && !run.error));
+  const busy = Boolean(
+    operation || run.restartPending || (run.status === 'stopping' && !run.error),
+  );
   const name = `${run.project.name} ${run.command.name}`;
   const restart = isActiveRun(run) ? '重启' : '重新运行';
   const button = compact ? 'project-tool' : 'run-tool';
@@ -34,7 +52,10 @@ export function RunControls({ run, compact = false, restartDisabled = false }) {
       if (action === 'restart') await flushProjectData();
       const result = await perform(run, action);
       if (!result) return;
-      if (action === 'restart') openLog(result);
+      if (action === 'restart') {
+        openLog(result);
+        onSelect?.();
+      }
       const stopped = !isActiveRun(result);
       toast({
         title:
@@ -57,16 +78,7 @@ export function RunControls({ run, compact = false, restartDisabled = false }) {
 
   return (
     <div className="script-run-actions">
-      <button
-        type="button"
-        className={button}
-        onClick={() => openLog(run)}
-        aria-label={`查看 ${name} 日志`}
-        title="查看日志"
-      >
-        <Terminal size={15} />
-        {!compact && '日志'}
-      </button>
+      {!hideLog && <RunLogButton run={run} compact={compact} onSelect={onSelect} />}
       {!run.restartedAs && (
         <button
           type="button"
@@ -104,18 +116,19 @@ export default function ScriptRuns() {
   const { runs, loading, error, pending, actionErrors, refresh } = useScriptRunStore();
   const workspaces = useAppStore((state) => state.workspaces);
   const setSelectedProject = useAppStore((state) => state.setSelectedProject);
-  const [expanded, setExpanded] = useState(false);
+  const [panel, setPanel] = useState(null);
   const [now, setNow] = useState(Date.now);
   const active = runs.filter(isActiveRun);
   const finished = runs.filter((run) => !isActiveRun(run));
 
   useEffect(() => {
-    if (!expanded || !active.length) return;
+    if (panel !== 'active' || !active.length) return;
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [expanded, active.length]);
+  }, [panel, active.length]);
 
-  if (!isTauri() || (!loading && !error && !runs.length)) return null;
+  if (!isTauri()) return null;
 
   const renderRun = (run) => {
     const operation = pending[run.id];
@@ -135,7 +148,10 @@ export default function ScriptRuns() {
               type="button"
               className="script-run-project"
               disabled={!currentProject}
-              onClick={() => setSelectedProject(currentProject)}
+              onClick={() => {
+                setSelectedProject(currentProject);
+                setPanel(null);
+              }}
               title={currentProject?.path || run.project.path}
             >
               {run.project.name}
@@ -150,60 +166,85 @@ export default function ScriptRuns() {
               {message}
             </p>
           )}
+          <div className="script-run-meta">
+            <span
+              className={
+                isActiveRun(run)
+                  ? 'run-live-label'
+                  : run.status === 'failed'
+                    ? 'text-destructive'
+                    : ''
+              }
+            >
+              {label}
+            </span>
+            <span className="text-muted-foreground">{runDuration(run, now)}</span>
+            {run.exitCode != null && (
+              <span className="text-muted-foreground">退出码 {run.exitCode}</span>
+            )}
+          </div>
         </div>
-        <div className="script-run-meta">
-          <span className={run.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}>
-            {label}
-          </span>
-          <span className="text-muted-foreground">{runDuration(run, now)}</span>
-          {run.exitCode != null && <span className="text-muted-foreground">退出码 {run.exitCode}</span>}
-        </div>
-        <RunControls run={run} />
+        <RunControls run={run} onSelect={() => setPanel(null)} />
       </li>
     );
   };
 
+  function menu(key, title, icon, entries) {
+    const open = panel === key;
+    return (
+      <Popover open={open} onOpenChange={(value) => setPanel(value ? key : null)}>
+        <PopoverTrigger>
+          <button
+            type="button"
+            className="run-summary"
+            aria-expanded={open}
+            aria-haspopup="dialog"
+            aria-label={`${title} ${entries.length}`}
+            title={title}
+          >
+            {icon}
+            <span>{key === 'active' ? '运行中' : title}</span>
+            {loading ? '…' : entries.length}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="run-history" aria-label={title}>
+          <h3>
+            {title} <span>{entries.length}</span>
+          </h3>
+          {error && (
+            <div className="script-runs-warning" role="alert">
+              <span>同步失败，当前显示上次结果：{error}</span>
+              <Button size="sm" variant="outline" onClick={refresh}>
+                重试
+              </Button>
+            </div>
+          )}
+          {loading ? (
+            <p role="status">正在读取运行状态…</p>
+          ) : !entries.length ? (
+            <p>{key === 'active' ? '暂无运行中的脚本' : '暂无结束记录'}</p>
+          ) : (
+            <ul>{entries.map(renderRun)}</ul>
+          )}
+          {key === 'history' && <p>记录和日志仅保留在本次应用运行期间。</p>}
+        </PopoverContent>
+      </Popover>
+    );
+  }
+
   return (
     <section className="script-runs" aria-label="脚本运行概览">
-      <button
-        type="button"
-        className="script-runs-heading"
-        aria-expanded={expanded}
-        aria-controls="active-script-runs"
-        onClick={() => setExpanded((value) => !value)}
-      >
-        <ChevronDown className={`h-4 w-4 ${expanded ? '' : '-rotate-90'}`} />
-        <span>运行中的脚本</span>
-        <span className="text-muted-foreground">{active.length}</span>
-        {!active.length && !loading && !error && (
-          <span className="script-runs-empty">暂无运行中的脚本</span>
-        )}
-      </button>
-      {error && (
-        <div className="script-runs-warning" role="alert">
-          <span>状态同步失败，当前显示上次结果：{error}</span>
-          <Button size="sm" variant="outline" onClick={refresh}>
-            重试
-          </Button>
-        </div>
+      {menu(
+        'active',
+        error ? '状态同步失败，查看详情' : '运行中的脚本',
+        error ? (
+          <CircleAlert size={14} className="text-destructive" />
+        ) : (
+          active.length > 0 && <span className="project-live-dot" />
+        ),
+        active,
       )}
-      {loading && (
-        <p className="script-runs-note" role="status">
-          正在读取运行状态…
-        </p>
-      )}
-      <ul id="active-script-runs" className="script-run-list" hidden={!expanded}>
-        {expanded && active.map(renderRun)}
-      </ul>
-      {finished.length > 0 && (
-        <details className="script-runs-history">
-          <summary>
-            最近结束 <span className="text-muted-foreground">{finished.length}</span>
-          </summary>
-          <p className="script-runs-note">记录和日志仅保留在本次应用运行期间。</p>
-          <ul className="script-run-list">{finished.map(renderRun)}</ul>
-        </details>
-      )}
+      {menu('history', '最近结束', <History size={14} />, finished)}
     </section>
   );
 }

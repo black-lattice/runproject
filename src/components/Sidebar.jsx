@@ -1,56 +1,13 @@
 import { runProjectPaths } from '@/utils/scriptRuns';
 import { useState } from 'react';
-import { ChevronRight, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { ChevronRight, Plus, RefreshCw, Search } from 'lucide-react';
 import { useSidebar } from '@/hooks/useSidebar';
 import { useProjectPreferences } from '@/store/dataSync';
 import { projectPreference } from '@/utils/projectModel';
 import ProjectItem from './ProjectItem';
-import TagEditor from './ProjectDetails/TagEditor';
+import ProjectTip from './ProjectDetails/ProjectTip';
+import TreeActions from './ProjectDetails/TreeActions';
 import { byPrimaryTag, filterWorkspaces } from './ProjectDetails/projectGroups';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
-
-function RemoveWorkspace({ workspace, disabled, onRemove }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger>
-        <button
-          type="button"
-          className="project-tool remove"
-          disabled={disabled}
-          aria-label={`删除工作区 ${workspace.name}`}
-          title="移除工作区"
-          aria-expanded={open}
-        >
-          <Trash2 size={14} />
-        </button>
-      </PopoverTrigger>
-      {open && (
-        <PopoverContent>
-          <p className="text-sm break-all">移除工作区「{workspace.name}」？</p>
-          <p className="mt-1 text-xs text-muted-foreground">磁盘上的项目文件会保留。</p>
-          <div className="flex gap-2 mt-4 justify-end">
-            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              取消
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={disabled}
-              onClick={() => {
-                setOpen(false);
-                onRemove();
-              }}
-            >
-              移除
-            </Button>
-          </div>
-        </PopoverContent>
-      )}
-    </Popover>
-  );
-}
 
 export default function Sidebar({
   workspaces,
@@ -86,7 +43,7 @@ export default function Sidebar({
   return (
     <aside className="app-sidebar project-tree" aria-label="工作区">
       <label className="project-search">
-        <Search size={15} />
+        <Search size={14} />
         <input
           type="search"
           aria-label="搜索项目"
@@ -106,18 +63,20 @@ export default function Sidebar({
           return (
             <section key={workspace.path} className="tree-group">
               <div className="tree-row tree-workspace">
-                <button
-                  type="button"
-                  className="tree-select"
-                  onClick={() => onToggleCollapse(index)}
-                  aria-label={`${expanded ? '收起' : '展开'}工作区 ${workspace.name}`}
-                  disabled={searching}
-                  aria-expanded={expanded}
-                  title={workspace.path}
-                >
-                  <ChevronRight className={expanded ? 'rotate-90' : ''} size={13} />
-                  <span className="truncate">{workspace.name}</span>
-                </button>
+                <ProjectTip item={workspace} details={tags.join(' · ')}>
+                  <button
+                    type="button"
+                    className="tree-select"
+                    onClick={() => onToggleCollapse(index)}
+                    aria-label={`${expanded ? '收起' : '展开'}工作区 ${workspace.name}`}
+                    disabled={searching}
+                    aria-expanded={expanded}
+                  >
+                    <ChevronRight className={expanded ? 'rotate-90' : ''} size={13} />
+                    <span className="truncate">{workspace.name}</span>
+                    <small>{projects.length}</small>
+                  </button>
+                </ProjectTip>
                 <div className="tree-actions">
                   <button
                     type="button"
@@ -129,25 +88,23 @@ export default function Sidebar({
                   >
                     <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
                   </button>
-                  <TagEditor
-                    label={`编辑工作区 ${workspace.name} 的标签`}
+                  <TreeActions
+                    workspace
+                    name={workspace.name}
                     tags={tags}
                     onSave={(next) => onSetWorkspaceTags(workspace.path, next)}
-                  />
-                  <RemoveWorkspace
-                    workspace={workspace}
                     disabled={isLoading}
                     onRemove={() => onRemoveWorkspace(index)}
                   />
                 </div>
               </div>
-              {!!tags.length && <p className="tree-meta">{tags.join(' · ')}</p>}
+              {!!tags.length && <p className="tree-meta" title={tags.join(' · ')}>{tags.join(' · ')}</p>}
               {expanded && !projects.length && <p className="tree-meta">暂无项目</p>}
               {expanded &&
                 groups.map(([tag, entries]) => (
                   <div key={tag}>
                     {(tag !== '未分类' || groups.length > 1) && (
-                      <div className="tree-meta">
+                      <div className="tree-meta" title={tag}>
                         {tag} · {entries.length}
                       </div>
                     )}
@@ -177,7 +134,7 @@ export default function Sidebar({
         disabled={isLoading}
         title="添加工作区（⌘ / Ctrl + Shift + O）"
       >
-        <Plus size={17} />
+        <Plus size={16} />
         添加工作区
       </button>
     </aside>

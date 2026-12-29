@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
-import { isActiveRun, runStatusLabel } from '../src/utils/scriptRuns.js';
+import { isActiveRun, runMatchesProject, runStatusLabel } from '../src/utils/scriptRuns.js';
 
 const require = createRequire(import.meta.url);
 const { transformSync } = createRequire(require.resolve('vite/package.json'))('esbuild');
@@ -350,24 +350,58 @@ test('disposing the app monitor cancels a pending ping and a late native subscri
   assert.deepEqual(watcher.events, {});
 });
 
+function workspace(env, watcher, effects, callbacks = {}) {
+  return env.load('src/components/Terminal/TerminalWorkspace.jsx', {
+    react: { useRef: value => ({ current: value }), useEffect: effect => effects.push(effect) },
+    '@/components/ui/button': { Button: 'button' },
+    '@/components/ScriptRuns': { RunControls: 'RunControls' },
+    '@/store/terminalCleanup': { retainVisibleLog: watcher.retainVisibleLog },
+    '@/store/useScriptRunStore': { useScriptRunStore: () => watcher.scriptState },
+    '@/utils/scriptRuns': { isActiveRun, runMatchesProject, runStatusLabel },
+    '@/hooks/useTerminalSessions': { __esModule: true, default: () => ({ ...env.sessions.readTerminalPageState(), closing: {}, ...callbacks }) },
+    './XtermTerminal': { __esModule: true, default: 'XtermTerminal' },
+    './terminal.css': {},
+  }).default;
+}
+
+test('切换项目后终端仍标识原项目和脚本，隐藏面板不会关闭会话', t => {
+  const env = fixture(), watcher = monitor(env);
+  t.after(watcher.stop);
+  const run = { id: 'script-dev', project: { name: 'app', path: '/app', sourcePath: '/alias' },
+    command: { name: 'dev', script: 'vite' }, status: 'running' };
+  watcher.scriptState.runs = [run];
+  env.panel.openProjectTerminal({ id: run.id, cwd: '/app', title: 'app-dev' });
+  const events = [];
+  const Workspace = workspace(env, watcher, [], { closeTerminal: id => events.push(id) });
+  const render = cwd => all(Workspace({ cwd, onHide: () => events.push('hide') }));
+  const tab = nodes => nodes.find(node => node.props['aria-pressed']);
+  assert.equal(all(tab(render('/alias'))).some(node => node.props.children === 'app'), false);
+  const other = render('/other');
+  assert.ok(all(tab(other)).some(node => node.props.children === 'app'));
+  assert.equal(tab(other).props['aria-label'], 'app · dev · 运行中');
+  assert.equal(other.find(node => node.type === 'RunControls').props.run, run);
+  other.find(node => node.props['aria-label'] === '隐藏终端面板').props.onClick();
+  assert.deepEqual(events, ['hide']);
+  const close = other.find(node => node.props['aria-label'] === '关闭当前终端');
+  assert.match(close.props.title, /结束进程/);
+  close.props.onClick();
+  assert.deepEqual(events, ['hide', run.id]);
+  watcher.scriptState.runs = [{ ...run, status: 'failed', exitCode: 1 }];
+  const failed = render('/other');
+  assert.equal(tab(failed).props['aria-label'], 'app · dev · 执行失败');
+  assert.equal(failed.find(node => node.props['aria-label'] === '关闭当前终端').props.title, '关闭日志');
+});
+
 test('switching from the dock to the page retains a viewed log, hiding the dock releases it', async t => {
   const env = fixture(), watcher = monitor(env);
   t.after(watcher.stop);
-  const run = { id: 'script-build', status: 'succeeded', endedAt: 1 };
+  const run = { id: 'script-build', status: 'succeeded', endedAt: 1,
+    project: { name: 'project', path: '/project' }, command: { name: 'build' } };
   watcher.scriptState.runs = [run];
   env.panel.openProjectTerminal({ id: 'terminal-1', cwd: '/project', title: 'Shell' });
   env.panel.openProjectTerminal({ id: run.id, cwd: '/project', title: 'build', viewLog: true });
   const effects = [];
-  const Workspace = env.load('src/components/Terminal/TerminalWorkspace.jsx', {
-    react: { useRef: value => ({ current: value }), useEffect: effect => effects.push(effect) },
-    '@/components/ui/button': { Button: 'button' },
-    '@/store/terminalCleanup': { retainVisibleLog: watcher.retainVisibleLog },
-    '@/store/useScriptRunStore': { useScriptRunStore: () => watcher.scriptState },
-    '@/utils/scriptRuns': { isActiveRun, runStatusLabel },
-    '@/hooks/useTerminalSessions': { __esModule: true, default: () => ({ ...env.sessions.readTerminalPageState(), closing: {} }) },
-    './XtermTerminal': { __esModule: true, default: 'XtermTerminal' },
-    './terminal.css': {},
-  }).default;
+  const Workspace = workspace(env, watcher, effects);
   const render = options => {
     const views = all(Workspace(options)).filter(node => node.type === 'XtermTerminal');
     assert.deepEqual(views.map(view => view.props.active), [false, options.visible !== false]);
@@ -407,7 +441,9 @@ test('dock drag and keyboard resizing respect bounds; hidden panel keeps its ter
     '@/store/useTerminalPanelStore': { ...env.panel, useTerminalPanelStore: () => env.panel.useTerminalPanelStore.getState() },
     './TerminalWorkspace': { __esModule: true, default: 'TerminalWorkspace' },
   }).default;
-  const nodes = all(Dock({ project: { path: '/project', name: '项目' } }));
+  const actions = { type: 'runs', props: {} };
+  const nodes = all(Dock({ project: { path: '/project', name: '项目' }, actions }));
+  assert.ok(nodes.includes(actions));
   const separator = nodes.find(node => node.props.role === 'separator');
   const target = { focus() {}, setPointerCapture() {}, hasPointerCapture: () => true, releasePointerCapture() {} };
   separator.props.onPointerDown({ button: 0, pointerId: 1, clientY: 450, currentTarget: target, preventDefault() {} });
@@ -419,9 +455,10 @@ test('dock drag and keyboard resizing respect bounds; hidden panel keeps its ter
   assert.equal(env.panel.useTerminalPanelStore.getState().height, 460);
   separator.props.onDoubleClick();
   assert.equal(env.panel.useTerminalPanelStore.getState().height, 300);
-  env.panel.useTerminalPanelStore.getState().hide();
+  nodes.find(node => node.props['aria-expanded'] === true).props.onClick();
   hookIndex = 0;
-  const hiddenNodes = all(Dock({ project: { path: '/project', name: '项目' } }));
+  const hiddenNodes = all(Dock({ project: { path: '/project', name: '项目' }, actions }));
+  assert.ok(hiddenNodes.includes(actions));
   assert.equal(hiddenNodes.find(node => node.props.id === 'project-terminal-panel').props.hidden, true);
   assert.equal(hiddenNodes.find(node => node.type === 'TerminalWorkspace').props.visible, false);
 });

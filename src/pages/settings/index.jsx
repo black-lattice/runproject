@@ -34,9 +34,7 @@ export default function SettingsPage() {
                 closeDrawer();
               }}
             >
-              <span className={`settings-icon settings-icon-${id}`}>
-                <Icon size={15} />
-              </span>
+              <Icon className="settings-icon" size={16} aria-hidden />
               {label}
             </button>
           ))}

@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { useTodoDay } from '@/hooks/useTodoDay';
-import { ListTodo } from 'lucide-react';
+import { AlignLeft, ListTodo } from 'lucide-react';
 import { startProductivitySync, useProductivityData } from '@/store/dataSync';
-import { isFinished } from '@/utils/taskModel';
+import { isFinished, taskLists } from '@/utils/taskModel';
 import { trayTodos, toggleTrayTodo } from '@/utils/trayTodos';
 import './todos.css';
 import TrayTodoComposer from './TrayTodoComposer';
@@ -23,13 +23,19 @@ export default function TrayTodos() {
       <ul className="tray-todos-list">
         {items.map((task, index) => {
           const done = Boolean(isFinished(task));
+          const list = taskLists(task).filter(name => name !== '收件箱').join('、');
+          const meta = [task.time, list].filter(Boolean).join(' · ');
           const firstCompleted = done && (index === 0 || !isFinished(items[index - 1]));
           return <li key={task.id} className={firstCompleted ? 'tray-todo-completed-start' : undefined}>
             <label className={`tray-todo-row${done ? ' tray-todo-done' : ''}`}>
               <input type="checkbox" checked={done} disabled={syncStatus === 'error'}
                 aria-label={`${done ? '标为未完成' : '完成'}：${task.title}`}
                 onChange={() => setTasks(current => toggleTrayTodo(current, task.id))} />
-              <span title={task.title}>{task.title}</span>
+              <span className="tray-todo-title truncate" title={task.title}>
+                {task.title}
+                {task.detail && <AlignLeft size={13} aria-hidden />}
+              </span>
+              {meta && <span className="tray-todo-meta truncate" title={meta}>{meta}</span>}
             </label>
           </li>;
         })}

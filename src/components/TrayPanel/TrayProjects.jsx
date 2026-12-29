@@ -1,11 +1,50 @@
 import { useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ArrowUpRight, Folder, Play, ChevronRight, Square } from 'lucide-react';
+import { ArrowUpRight, Folder, Play, ChevronRight, RotateCw, Square, SquareTerminal } from 'lucide-react';
 import { useScriptRunStore } from '@/store/useScriptRunStore';
-import { isActiveRun, runStatusLabel, runMatchesProject } from '@/utils/scriptRuns';
+import { isActiveRun, runStatusLabel, runMatchesProject, runProjectPaths } from '@/utils/scriptRuns';
 import { trayProjects } from '@/utils/trayProjects';
 import useTrayProjects from './useTrayProjects';
 import './projects.css';
+
+// 两个托盘页操作同一次运行，始终用启动时记录的项目路径和会话 ID 打开日志。
+export function TrayRunActions({ run, onOpenProject, pending, busy, perform }) {
+  const name = `${run.project.name} ${run.command.name}`;
+  return (
+    <div className="tray-run-actions">
+      {onOpenProject && run.id?.startsWith('script-') && (
+        <button
+          className="tray-tool"
+          title="查看日志"
+          aria-label={`查看 ${name} 日志`}
+          onClick={() => onOpenProject({ paths: runProjectPaths(run.project), runId: run.id })}
+        >
+          <SquareTerminal size={16} />
+        </button>
+      )}
+      {!run.restartedAs && (
+        <button
+          className="tray-tool"
+          disabled={busy}
+          title="重启"
+          aria-label={`重启 ${name}`}
+          onClick={() => perform(run, 'restart').catch(() => {})}
+        >
+          <RotateCw size={16} className={pending === 'restart' ? 'animate-spin' : ''} />
+        </button>
+      )}
+      <button
+        className="tray-tool tray-stop"
+        title="停止"
+        aria-label={`停止 ${name}`}
+        disabled={busy}
+        onClick={() => perform(run, 'stop').catch(() => {})}
+      >
+        <Square size={15} fill="currentColor" />
+      </button>
+    </div>
+  );
+}
 
 export default function TrayProjects({ onOpenProject } = {}) {
   const { data, loading, error, refresh } = useTrayProjects();
@@ -128,42 +167,31 @@ export default function TrayProjects({ onOpenProject } = {}) {
                               )}
                               onClick={() => start(project, command)}
                             >
-                              <span className="tray-project-command-line">
-                                {run?.status === 'running' && (
-                                  <span
-                                    className="tray-project-running-dot"
-                                    role="img"
-                                    aria-label={`${command.name} 正在运行`}
-                                    title="运行中"
-                                  />
-                                )}
-                                <code>{command.name}</code>
-                                <span className="tray-project-launch-state">
-                                  {pending[key] ? (
-                                    '启动中…'
-                                  ) : run ? (
-                                    runStatusLabel(run)
-                                  ) : (
-                                    <Play size={11} aria-hidden="true" />
-                                  )}
-                                </span>
-                              </span>
+                              <span className="truncate">{command.name}</span>
                               <span className="tray-project-tags">
                                 {command.tags.map((tag) => (
-                                  <span key={tag}>{tag}</span>
+                                  <span key={tag} className={tag === '线上' ? 'text-warning' : undefined}>
+                                    {tag}
+                                  </span>
                                 ))}
+                              </span>
+                              <span className="tray-project-launch-state">
+                                {pending[key] ? (
+                                  '启动中…'
+                                ) : run ? (
+                                  <span className="tray-panel-status" data-busy={Boolean(run.restartPending || run.status === 'stopping')}>
+                                    <i />
+                                    {runStatusLabel(run)}
+                                  </span>
+                                ) : (
+                                  <Play size={15} fill="currentColor" aria-hidden="true" />
+                                )}
                               </span>
                             </button>
                             {run && (
-                              <button
-                                className="tray-tool tray-stop"
-                                title="停止"
-                                aria-label={`停止 ${project.name} ${command.name}`}
-                                disabled={Boolean(busy || runsError || error || runsLoading)}
-                                onClick={() => perform(run, 'stop').catch(() => {})}
-                              >
-                                <Square size={11} fill="currentColor" />
-                              </button>
+                              <TrayRunActions run={run} onOpenProject={onOpenProject}
+                                pending={operations?.[run.id]} perform={perform}
+                                busy={Boolean(busy || runsError || error || runsLoading)} />
                             )}
                           </div>
                           {run && actionErrors?.[run.id] && (

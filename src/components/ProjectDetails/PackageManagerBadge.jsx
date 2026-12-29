@@ -1,5 +1,6 @@
 import { Package } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import EnvironmentMenu from './EnvironmentMenu';
 import { packageManagers } from '@/utils/projectRuntime';
 
 export default function PackageManagerBadge({ runtime, onChange }) {
@@ -11,12 +12,12 @@ export default function PackageManagerBadge({ runtime, onChange }) {
         <Package size={14} />
         <SelectValue>{packageManager}</SelectValue>
       </SelectTrigger>
-      <SelectContent>
+      <EnvironmentMenu label="包管理器">
         <SelectItem value="auto">自动 · {detectedManager}</SelectItem>
         {packageManagers.map(manager => (
           <SelectItem key={manager} value={manager}>{manager}</SelectItem>
         ))}
-      </SelectContent>
+      </EnvironmentMenu>
     </Select>
   );
 }

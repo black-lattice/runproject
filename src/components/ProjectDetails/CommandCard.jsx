@@ -1,14 +1,17 @@
-import { Play, Square } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleStop, Play, Square } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
-import { runStatusLabel } from '@/utils/scriptRuns';
-import { RunControls } from '../ScriptRuns';
+import { useScriptRunStore } from '@/store/useScriptRunStore';
+import { isActiveRun } from '@/utils/scriptRuns';
+import { commandState } from './commandRuns';
+import { RunControls, RunLogButton } from '../ScriptRuns';
 import TagEditor from './TagEditor';
 
 export default function CommandCard({
   project,
   command,
   run,
+  current,
   running,
   runningDisabled,
   onExecuteCommand,
@@ -25,13 +28,36 @@ export default function CommandCard({
       toast({ title: '复制失败', description: String(error), variant: 'destructive' });
     }
   }
-  const status = run ? runStatusLabel(run) : running ? '运行中' : '';
+  const pending = useScriptRunStore((state) => run && state.pending[run.id]);
+  const stale = useScriptRunStore((state) => run && state.error);
+  const { result, status } = commandState(run, running, pending, stale);
+  const active = run && isActiveRun(run);
+  const ResultIcon = {
+    stale: CircleAlert,
+    failed: CircleAlert,
+    stopped: CircleStop,
+    succeeded: CircleCheck,
+  }[result];
+  const labels = tags.slice(1);
+  const production = tags.some((tag) =>
+    ['线上', '生产', 'prod', 'production'].includes(tag.toLowerCase()),
+  );
 
   return (
-    <li className="command-row">
+    <li className={`command-row${current ? ' is-current-run' : ''}`}>
       <div className="command-detail">
-        <span className="command-name truncate" title={command.name}>
-          {command.name}
+        <span className="command-identity">
+          <span className="command-name truncate" title={command.name}>
+            {command.name}
+          </span>
+          {labels.length > 0 && (
+            <small
+              className={`command-tags truncate${production ? ' is-production' : ''}`}
+              title={tags.join(' · ')}
+            >
+              {labels.join(' · ')}
+            </small>
+          )}
         </span>
         <TooltipProvider>
           <Tooltip>
@@ -54,27 +80,32 @@ export default function CommandCard({
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        {tags.length > 1 && (
-          <small className="command-tags truncate" title={tags.join(' · ')}>
-            {tags.slice(1).join(' · ')}
-          </small>
-        )}
       </div>
       <TagEditor label={`编辑 ${command.name} 的标签`} tags={tags} onSave={onSetTags} />
       {status && (
-        <span className="command-status" title={status} role="status">
-          <span className="project-live-dot" aria-hidden="true" />
+        <span
+          className="command-status"
+          data-state={result}
+          title={stale || run?.error || status}
+          role="status"
+        >
+          {ResultIcon ? (
+            <ResultIcon size={14} aria-hidden />
+          ) : (
+            <span className="project-live-dot" aria-hidden />
+          )}
           <span>{status}</span>
         </span>
       )}
-      {run ? (
+      {run && !active && <RunLogButton run={run} compact />}
+      {active ? (
         <RunControls run={run} compact restartDisabled={runningDisabled} />
       ) : (
         <button
           type="button"
           className={running ? 'command-control stop' : 'command-control'}
           aria-label={`${running ? '停止' : '运行'} ${command.name}`}
-          title={running ? '停止' : '运行命令'}
+          title={`${running ? '停止' : '运行'} ${command.name}${tags.length ? ' · ' + tags.join(' · ') : ''}`}
           disabled={!running && runningDisabled}
           onClick={() => (running ? onStopCommand : onExecuteCommand)(project, command)}
         >

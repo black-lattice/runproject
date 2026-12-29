@@ -9,8 +9,10 @@ import MainContent from '@/components/MainContent';
 import CommandPalette from '@/components/CommandPalette';
 import { useToast } from '@/hooks/use-toast';
 import ProjectTerminalDock from '@/components/Terminal/ProjectTerminalDock';
+import ScriptRuns from '@/components/ScriptRuns';
 import { openProjectTerminal } from '@/store/useTerminalPanelStore';
 import './project.css';
+import './commands.css';
 
 function ProjectPage() {
 	const {
@@ -176,8 +178,8 @@ function ProjectPage() {
 		const newWorkspaces = currentWorkspaces.filter((_, i) => i !== index);
 		saveWorkspaces(newWorkspaces);
 		toast({
-			title: '删除成功',
-			description: `已删除工作区“${workspaceToRemove.name}”`,
+			title: '已移除工作区',
+			description: `“${workspaceToRemove.name}”的磁盘文件已保留`,
 			variant: 'default'
 		});
 
@@ -193,7 +195,7 @@ function ProjectPage() {
 	};
 
 	const removeProject = async (workspacePath, project) => {
-		const message = `确定从当前工作区移除“${project.name}”吗？`;
+		const message = `确定从当前工作区移除“${project.name}”吗？磁盘上的项目文件会保留。\n\n${project.path}`;
 		try {
 			const confirmed = isTauri()
 				? await confirmDialog(message, { title: '移除项目', okLabel: '移除', cancelLabel: '取消' })
@@ -397,7 +399,7 @@ function ProjectPage() {
 						onStopCommand={stopProjectCommand}
 						onGetInstalledVersions={getInstalledVersions}
 					/>
-					<ProjectTerminalDock project={selectedProject} />
+					<ProjectTerminalDock project={selectedProject} actions={<ScriptRuns />} />
 				</div>
 			</div>
 			<CommandPalette

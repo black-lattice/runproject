@@ -1,4 +1,4 @@
-import { AlignLeft, Check } from "lucide-react";
+import { AlignLeft } from "lucide-react";
 import { dateKey, isFinished, taskLists } from "@/utils/taskModel";
 import { planFor, plans } from "@/utils/todoWorkspace";
 import { completedTime } from "@/utils/trayTodos";
@@ -47,7 +47,6 @@ export default function TodoRow({
           aria-label={`${done ? "标为未完成" : "完成"}：${item.title}`}
           onChange={() => onToggle(item)}
         />
-        <Check size={13} strokeWidth={2.8} aria-hidden />
       </label>
       <button
         type="button"

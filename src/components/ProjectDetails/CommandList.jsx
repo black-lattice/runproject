@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { useScriptRunStore } from '@/store/useScriptRunStore';
-import { isActiveRun, runMatchesProject } from '@/utils/scriptRuns';
+import { commandRun, projectRunIndex } from './commandRuns';
+import { useTerminalSessionState } from '@/hooks/useTerminalSessions';
+import { useTerminalPanelStore } from '@/store/useTerminalPanelStore';
 import { byPrimaryTag, matchWords } from './projectGroups';
 import CommandCard from './CommandCard';
 
@@ -18,11 +20,20 @@ export default function CommandList({
   const [query, setQuery] = useState('');
   const searchRef = useRef(null);
   const runs = useScriptRunStore((state) => state.runs);
-  const active = new Map(
-    runs
-      .filter((run) => isActiveRun(run) && runMatchesProject(run, project.path))
-      .map((run) => [run.command.name, run]),
-  );
+  const byCommand = useMemo(() => projectRunIndex(runs, project.path), [runs, project.path]);
+  const { activeTerminalId } = useTerminalSessionState();
+  const dockOpen = useTerminalPanelStore((state) => state.visible);
+  const focusedRun =
+    dockOpen && [...byCommand.values()].find((run) => run.id === activeTerminalId)?.id;
+  const list = useRef(null);
+  useLayoutEffect(() => {
+    list.current.scrollTop = 0;
+  }, [query]);
+  useLayoutEffect(() => {
+    // 会话可能先于脚本快照到达，只在对应行首次就绪时定位，避免轮询打断手动滚动。
+    if (focusedRun)
+      list.current.querySelector('.is-current-run')?.scrollIntoView({ block: 'nearest' });
+  }, [focusedRun]);
   const keyFor = (command) => `${project.path}::${command.name}`;
   const tagsFor = (command) => commandTags?.[keyFor(command)] || [];
   const matches = matchWords(query);
@@ -75,47 +86,57 @@ export default function CommandList({
           </div>
         )}
       </div>
-      {visible.length === 0 && (
-        <div className="command-empty">
-          <p>
-            {commands.length
-              ? '没有匹配的命令，试试更短的关键词或标签。'
-              : project.projectType && project.projectType !== 'node'
-                ? '该项目没有 Node 脚本，可在终端中操作。'
-                : '当前项目没有可运行的命令。'}
-          </p>
-          {query && (
-            <button type="button" className="mt-2 text-primary" onClick={clearSearch}>
-              清空搜索
-            </button>
-          )}
-        </div>
-      )}
-      {groups.map(([tag, entries]) => (
-        <div key={tag}>
-          {(tag !== '未分类' || groups.length > 1) && (
-            <h4 className="command-section">
-              {tag} · {entries.length}
-            </h4>
-          )}
-          <ul>
-            {entries.map((command) => (
-              <CommandCard
-                key={command.name}
-                project={project}
-                command={command}
-                run={active.get(command.name)}
-                runningDisabled={runningDisabled}
-                running={Boolean(runningCommands?.[keyFor(command)])}
-                onExecuteCommand={onExecuteCommand}
-                onStopCommand={onStopCommand}
-                tags={tagsFor(command)}
-                onSetTags={(tags) => onSetCommandTags(keyFor(command), tags)}
-              />
-            ))}
-          </ul>
-        </div>
-      ))}
+      <div className="command-list" ref={list}>
+        {visible.length === 0 && (
+          <div className="command-empty">
+            <p>
+              {commands.length
+                ? '没有匹配的命令，试试更短的关键词或标签。'
+                : project.projectType && project.projectType !== 'node'
+                  ? '该项目没有 Node 脚本，可在终端中操作。'
+                  : '当前项目没有可运行的命令。'}
+            </p>
+            {query && (
+              <button type="button" className="mt-2 text-primary" onClick={clearSearch}>
+                清空搜索
+              </button>
+            )}
+          </div>
+        )}
+        {groups.map(([tag, entries]) => (
+          <div key={tag}>
+            {(tag !== '未分类' || groups.length > 1) && (
+              <h4 className="command-section">
+                <span className="truncate" title={tag}>
+                  {tag}
+                </span>{' '}
+                <small>{entries.length}</small>
+              </h4>
+            )}
+            <ul>
+              {entries.map((command) => {
+                const running = Boolean(runningCommands?.[keyFor(command)]);
+                const run = commandRun(byCommand, command, running);
+                return (
+                  <CommandCard
+                    key={command.name}
+                    project={project}
+                    command={command}
+                    run={run}
+                    current={Boolean(focusedRun && run?.id === focusedRun)}
+                    runningDisabled={runningDisabled}
+                    running={running}
+                    onExecuteCommand={onExecuteCommand}
+                    onStopCommand={onStopCommand}
+                    tags={tagsFor(command)}
+                    onSetTags={(tags) => onSetCommandTags(keyFor(command), tags)}
+                  />
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

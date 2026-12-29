@@ -1,63 +1,64 @@
 /* Shared visual language. Tailwind utilities and Ant Design use these same roles. */
 :root {
   color-scheme: light;
-  --chrome: 240 8% 97.5%;
+  --chrome: 220 23% 97.5%;
   --segments: 240 5% 92%;
   --segment-selected: 0 0% 100%;
   --sidebar-selection: 225 10% 90%;
   --background: 0 0% 100%;
-  --foreground: 225 10% 15%;
+  --foreground: 219 19% 14%;
   --card: 0 0% 100%;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --sidebar: 220 16% 97%;
-  --primary: 219 80% 52%;
+  --sidebar: 216 26% 96%;
+  --primary: 216 83% 46%;
   --primary-foreground: 0 0% 100%;
   --secondary: 220 15% 96%;
   --secondary-foreground: var(--foreground);
   --muted: 220 15% 96%;
-  --muted-foreground: 220 9% 43%;
+  --muted-foreground: 217 12% 43%;
   --accent: 218 100% 94%;
   --accent-foreground: var(--primary);
   --destructive: 0 68% 48%;
   --destructive-foreground: 0 0% 100%;
   --success: 153 60% 32%;
   --warning: 34 90% 34%;
-  --border: 225 10% 91%;
+  --border: 218 17% 90%;
   --input: 220 14% 80%;
   --ring: var(--primary);
   --radius: 0.625rem;
+  --control-radius: 6px;
   --page-padding: 24px;
   --font-sans:
-    'Inter Variable', Inter, system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei UI',
+    -apple-system, BlinkMacSystemFont, 'Inter Variable', Inter, system-ui, 'PingFang SC', 'Microsoft YaHei UI',
     'Microsoft YaHei', sans-serif;
   --font-mono:
-    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Menlo, Consolas, 'Liberation Mono',
+    ui-monospace, Menlo, 'JetBrains Mono Variable', 'JetBrains Mono', Consolas, 'Liberation Mono',
     monospace;
   --shadow-popover: 0 8px 28px hsl(220 20% 12% / 0.12);
 }
 .dark {
   color-scheme: dark;
-  --chrome: 228 9% 11%;
+  --chrome: 228 8% 12%;
   --segments: 225 9% 17%;
   --segment-selected: 225 5% 30%;
   --sidebar-selection: 228 7% 22%;
-  --background: 228 8% 12%;
-  --foreground: 220 12% 91%;
-  --card: 230 8% 15%;
-  --sidebar: 225 8% 10%;
+  --background: 228 7% 13.5%;
+  --foreground: 225 18% 94%;
+  --card: 226 8% 16%;
+  --sidebar: 228 9% 10.8%;
   --primary: 216 100% 74%;
   --primary-foreground: 222 30% 12%;
   --secondary: 230 8% 18%;
   --muted: 230 8% 18%;
-  --muted-foreground: 220 8% 65%;
+  --muted-foreground: 218 13% 66%;
   --accent: 219 36% 23%;
   --destructive: 0 80% 72%;
   --destructive-foreground: 0 30% 12%;
   --success: 153 50% 60%;
   --warning: 38 80% 60%;
-  --border: 230 8% 18%;
+  --border: 225 7% 21%;
   --input: 220 6% 32%;
   --shadow-popover: 0 8px 28px hsl(0 0% 0% / 0.3);
 }
@@ -126,9 +127,32 @@ pre,
   opacity: 1;
 }
 :focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
+  outline: 2px solid hsl(var(--ring) / .85);
+  outline-offset: 1px;
 }
+.app-dialog {
+  margin: auto;
+  width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  color: hsl(var(--foreground));
+  background: hsl(var(--popover));
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  box-shadow: var(--shadow-popover);
+}
+.app-dialog::backdrop { background: hsl(224 22% 5% / .26); }
+.app-popover {
+  position: fixed;
+  z-index: 100;
+  max-width: calc(100vw - 16px);
+  max-height: min(75vh, 510px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow-popover);
+}
+button:enabled:active:not([role='separator']) { filter: brightness(.92); }
+.dark button:enabled:active:not([role='separator']) { filter: brightness(1.15); }
 * {
   scrollbar-color: hsl(var(--input)) transparent;
 }

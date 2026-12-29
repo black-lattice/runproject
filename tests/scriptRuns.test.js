@@ -1,6 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findRunProject, runMatchesProject, runProjectPaths, createRunRefresh, isActiveRun, runStatusLabel, runDuration, runTerminalUrl } from '../src/utils/scriptRuns.js';
+import { commandRun, commandState, projectRunIndex } from '../src/components/ProjectDetails/commandRuns.js';
+
+test('脚本行优先展示待同步及处理中，外部终端仅展示运行状态', () => {
+  const run = { status: 'running' };
+  assert.deepEqual(commandState(run, true, 'stop'), { result: 'busy', status: '停止中' });
+  assert.deepEqual(commandState(run, true, 'restart'), { result: 'busy', status: '重启中' });
+  assert.deepEqual(commandState(run, true, 'stop', '断开'), { result: 'stale', status: '待同步' });
+  assert.deepEqual(commandState(undefined, true), { result: 'running', status: '运行中' });
+  assert.deepEqual(commandState({status: 'failed'}), { result: 'failed', status: '执行失败' });
+});
+
+test('脚本行只关联当前项目最新结果，保留软链接路径和活动进程优先级', () => {
+  const command = { name: 'dev', script: 'vite' };
+  const first = { command, project: { path: '/real', sourcePaths: ['/alias'] }, status: 'succeeded', startedAt: 10 };
+  const failure = { ...first, status: 'failed', startedAt: 15 };
+  const other = { ...first, project: { path: '/other' }, startedAt: 20 };
+  const index = projectRunIndex([failure, other, first], '/alias');
+  assert.equal(commandRun(index, command), failure);
+  assert.equal(commandRun(index, { ...command, script: 'vite --host' }), undefined);
+  assert.equal(commandRun(index, command, true), undefined);
+  const live = { ...first, status: 'running' };
+  for (const runs of [[live, failure], [failure, live]]) {
+    assert.equal(commandRun(projectRunIndex(runs, '/real'), { ...command, script: 'next dev' }, true), live);
+  }
+});
 
 const deferred = () => {
   let resolve, reject;

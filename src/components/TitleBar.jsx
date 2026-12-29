@@ -6,6 +6,8 @@ import { PAGE_CONFIGS } from '../config/routes';
 import { useSidebar } from '../hooks/useSidebar';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../store/useAppStore';
+import { useScriptRunStore } from '../store/useScriptRunStore';
+import { openLog } from './ScriptRuns/openLog';
 import { toast } from '../hooks/use-toast';
 import TrayPanel from './TrayPanel';
 
@@ -20,8 +22,9 @@ export default function TitleBar({ children }) {
   const triggerRef = useRef(null);
   const navigate = useNavigate();
   const openProject = useCallback(
-    (path) => {
+    async (payload) => {
       setTrayOpen(false);
+      const path = payload?.paths ?? payload;
       const state = useAppStore.getState();
       const paths = Array.isArray(path) ? path : [path];
       const projects = state.workspaces.flatMap((workspace) => workspace.projects || []);
@@ -29,6 +32,14 @@ export default function TitleBar({ children }) {
       if (target) state.setSelectedProject(target);
       else toast({ title: '此项目已不在工作区中', variant: 'destructive' });
       navigate(PAGE_CONFIGS.projects.path);
+      // 原生托盘与主窗的运行快照独立更新，刚启动时主窗可能还未收到事件。
+      if (payload?.runId) {
+        const findRun = () => useScriptRunStore.getState().runs.find((run) => run.id === payload.runId);
+        if (!findRun()) await useScriptRunStore.getState().refresh();
+        const run = findRun();
+        if (run) openLog(run);
+        else toast({ title: '运行记录已过期，无法显示日志' });
+      }
     },
     [navigate],
   );

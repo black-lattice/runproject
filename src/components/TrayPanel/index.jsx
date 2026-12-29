@@ -1,28 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { emitTo } from '@tauri-apps/api/event';
-import {
-  ArrowUpRight,
-  CircleCheck,
-  Folder,
-  PanelTop,
-  Power,
-  RotateCw,
-  Square,
-  SquareTerminal,
-  X,
-} from 'lucide-react';
+import { ArrowUpRight, Power, SquareTerminal, X } from 'lucide-react';
 import { startScriptRunSync, useScriptRunStore } from '@/store/useScriptRunStore';
 import { isActiveRun, runDuration, runStatusLabel, runProjectPaths } from '@/utils/scriptRuns';
-import TrayProjects from './TrayProjects';
+import TrayProjects, { TrayRunActions } from './TrayProjects';
 import TrayTodos from './TrayTodos';
 import './styles.css';
 
-const tabs = [
-  { label: '项目', icon: Folder },
-  { label: '运行命令', icon: SquareTerminal },
-  { label: '待办', icon: CircleCheck },
-];
+const tabs = ['项目', '运行命令', '待办'];
 
 function RunningCommands({ onOpenProject }) {
   const { runs, loading, error, refresh, pending, perform, actionErrors } = useScriptRunStore();
@@ -56,45 +42,31 @@ function RunningCommands({ onOpenProject }) {
             const busy = Boolean(
               error || pending[id] || run.restartPending || (run.status === 'stopping' && !run.error),
             );
-            const name = `${project.name} ${command.name}`;
             const failure = actionErrors[id] || run.error;
+            const duration = runDuration(run, now);
             return (
               <li key={id} className="tray-panel-run">
                 <div className="tray-panel-run-heading">
-                  <button title={project.path} onClick={() => onOpenProject(runProjectPaths(project))}>
-                    <Folder size={15} />
-                    <strong className="truncate">{project.name}</strong>
+                  <button
+                    title={`${project.path}\n${command.script}`}
+                    onClick={() => onOpenProject(runProjectPaths(project))}
+                  >
+                    <strong className="truncate">{command.name}</strong>
+                    <span className="truncate">{project.name}</span>
                   </button>
-                  <span className="tray-panel-status">
+                  <span
+                    className="tray-panel-status"
+                    title={duration}
+                    data-busy={Boolean(run.restartPending || run.status === 'stopping')}
+                  >
                     <i />
                     {runStatusLabel(run)}
                   </span>
+                  <TrayRunActions run={run} onOpenProject={onOpenProject} pending={pending[id]} busy={busy} perform={perform} />
                 </div>
-                <p className="truncate" title={command.script}>
-                  <code>{command.name}</code> · {command.script}
-                </p>
-                <div className="tray-panel-run-footer">
-                  <time>{runDuration(run, now)}</time>
-                  {!run.restartedAs && (
-                    <button
-                      className="tray-tool"
-                      disabled={busy}
-                      title="重启"
-                      aria-label={`重启 ${name}`}
-                      onClick={() => perform(run, 'restart').catch(() => {})}
-                    >
-                      <RotateCw size={15} className={pending[id] === 'restart' ? 'animate-spin' : ''} />
-                    </button>
-                  )}
-                  <button
-                    className="tray-tool tray-stop"
-                    disabled={busy}
-                    title="停止"
-                    aria-label={`停止 ${name}`}
-                    onClick={() => perform(run, 'stop').catch(() => {})}
-                  >
-                    <Square size={12} fill="currentColor" />
-                  </button>
+                <div className="tray-run-detail">
+                  <code className="truncate" title={command.script}>{command.script}</code>
+                  <time>{duration}</time>
                 </div>
                 {failure && (
                   <p className="tray-panel-error" role="alert">
@@ -122,12 +94,12 @@ export default function TrayPanel({ onClose, onOpenProject }) {
   const [actionError, setActionError] = useState('');
   const tabRefs = useRef([]);
   const nativePanel = isTauri() && !onClose;
-  const panelAction = async (action, path) => {
+  const panelAction = async (action, target) => {
     setActionError('');
     try {
-      if (path) {
-        if (onOpenProject) onOpenProject(path);
-        else if (nativePanel) await emitTo('main', 'tray-open-project', path);
+      if (target) {
+        if (onOpenProject) onOpenProject(target);
+        else if (nativePanel) await emitTo('main', 'tray-open-project', target);
       }
       if (nativePanel) await invoke('tray_panel_action', { action });
       else onClose?.();
@@ -135,7 +107,7 @@ export default function TrayPanel({ onClose, onOpenProject }) {
       setActionError(String(failure));
     }
   };
-  const openProject = (path) => panelAction('show', path);
+  const openProject = (target) => panelAction('show', target);
 
   useEffect(() => {
     startScriptRunSync();
@@ -169,7 +141,6 @@ export default function TrayPanel({ onClose, onOpenProject }) {
   return (
     <div className="tray-panel">
       <header className="tray-panel-header">
-        <PanelTop size={16} />
         <h1>RunProject</h1>
         {nativePanel && (
           <button
@@ -193,12 +164,12 @@ export default function TrayPanel({ onClose, onOpenProject }) {
         )}
       </header>
       <nav
-        className="tray-panel-tabs app-segments"
+        className="tray-panel-tabs"
         role="tablist"
         aria-label="托盘内容"
         onKeyDown={moveTab}
       >
-        {tabs.map(({ label, icon: Icon }, index) => (
+        {tabs.map((label, index) => (
           <button
             key={label}
             role="tab"
@@ -211,7 +182,6 @@ export default function TrayPanel({ onClose, onOpenProject }) {
             }}
             onClick={() => setActiveTab(index)}
           >
-            <Icon size={14} />
             <span>{label}</span>
           </button>
         ))}
@@ -221,7 +191,7 @@ export default function TrayPanel({ onClose, onOpenProject }) {
           {actionError}
         </p>
       )}
-      {tabs.map(({ label }, index) => (
+      {tabs.map((label, index) => (
         <section
           key={label}
           hidden={activeTab !== index}

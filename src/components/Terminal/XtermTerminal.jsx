@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Terminal } from 'xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -23,12 +23,14 @@ const XtermTerminal = ({
 	const terminalRef = useRef(null);
 	const fitAddonRef = useRef(null);
 	const closedRef = useRef(false);
+	const [historyUnavailable, setHistoryUnavailable] = useState(false);
 	const fitVisible = useTerminalViewport({ containerRef, terminalRef, fitAddonRef, sessionId, active, isDark });
 
 	useEffect(() => {
 		if (!containerRef.current) return;
 
 		closedRef.current = false;
+		setHistoryUnavailable(false);
 
 		let unmounted = false;
 		let unlistenOutput = null;
@@ -228,6 +230,9 @@ const XtermTerminal = ({
 						writeEncodedChunk(buffered);
 					}
 				} catch (error) {
+					if (unmounted) return;
+					// 历史快照读取失败不影响后续实时输出，提示与原始日志分开显示。
+					setHistoryUnavailable(true);
 					console.warn('获取终端历史失败:', error);
 				}
 
@@ -277,10 +282,13 @@ const XtermTerminal = ({
 	}, [sessionId, cwd, existingSession, compact]);
 
 	return (
-		<div
-			ref={containerRef}
-			className='terminal-surface w-full h-full min-h-0 overflow-hidden bg-card text-foreground'
-		/>
+		<div className='flex h-full flex-col'>
+			{historyUnavailable && <p className='term-log-warning' role='status'>历史输出读取失败</p>}
+			<div
+				ref={containerRef}
+				className='terminal-surface w-full min-h-0 flex-1 overflow-hidden text-foreground'
+			/>
+		</div>
 	);
 };
 

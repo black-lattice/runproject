@@ -4,13 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 
-export default function TagEditor({ label, tags, onSave }) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState('');
-  function changeOpen(next) {
-    if (next) setDraft(tags.join(', '));
-    setOpen(next);
-  }
+export function TagForm({ label, tags, onSave, onClose }) {
+  const [draft, setDraft] = useState(() => tags.join(', '));
+
   function submit(event) {
     event.preventDefault();
     const names = draft
@@ -18,15 +14,44 @@ export default function TagEditor({ label, tags, onSave }) {
       .map((tag) => tag.trim())
       .filter(Boolean);
     onSave([...new Set(names)]);
-    setOpen(false);
+    onClose();
   }
+
   return (
-    <Popover open={open} onOpenChange={changeOpen}>
+    <form className="project-tag-form" onSubmit={submit}>
+      <h3>{label}</h3>
+      <label>
+        标签（逗号分隔）
+        <Input
+          autoFocus
+          className="mt-1.5 h-8 bg-muted px-2"
+          placeholder="前端, 开发"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+      </label>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          取消
+        </Button>
+        <Button type="submit" size="sm">
+          保存
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export default function TagEditor({ label, tags, onSave }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger>
         <button
           type="button"
           className="project-tool tag-trigger"
           aria-label={label}
+          aria-haspopup="dialog"
           aria-expanded={open}
           title="编辑标签"
         >
@@ -34,33 +59,8 @@ export default function TagEditor({ label, tags, onSave }) {
         </button>
       </PopoverTrigger>
       {open && (
-        <PopoverContent>
-          <form
-            className="space-y-3"
-            onSubmit={submit}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && !event.nativeEvent.isComposing) setOpen(false);
-            }}
-          >
-            <label className="block text-sm">
-              标签（逗号分隔）
-              <Input
-                autoFocus
-                className="mt-2 border-0 bg-muted"
-                placeholder="前端, 开发"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-              />
-            </label>
-            <div className="flex gap-2 justify-end">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit" size="sm">
-                保存
-              </Button>
-            </div>
-          </form>
+        <PopoverContent className="project-popup" aria-label={label}>
+          <TagForm label={label} tags={tags} onSave={onSave} onClose={() => setOpen(false)} />
         </PopoverContent>
       )}
     </Popover>

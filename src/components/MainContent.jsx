@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
 import ProjectDetails from './ProjectDetails';
-import ScriptRuns from './ScriptRuns';
 import WelcomeScreen from './WelcomeScreen';
 
 export default function MainContent({
@@ -30,7 +29,6 @@ export default function MainContent({
         ) : (
           <WelcomeScreen onAddWorkspace={onAddWorkspace} />
         )}
-        <ScriptRuns />
       </div>
     </main>
   );

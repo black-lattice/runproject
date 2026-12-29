@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const require = createRequire(import.meta.url);
 const { transformSync } = createRequire(require.resolve('vite/package.json'))('esbuild');
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
+const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 function load(file, imports, globals) {
   const module = { exports: {} };
   const code = transformSync(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), { loader: file.endsWith('.jsx') ? 'jsx' : 'js', format: 'cjs', jsx: 'automatic' }).code;
@@ -19,13 +19,17 @@ function terminalHarness({ id = 'terminal-1', alive = true, resizeFailure = fals
   const effects = [], listeners = {}, calls = [], output = [], pendingListen = deferred();
   let send, disposed = 0;
   let fit = 0;
+  let historyUnavailable = false;
   class FakeTerminal {
     constructor() { this.cols = 80; this.rows = 24; }
     loadAddon() {} open() {} write(text) { output.push(text); }
     onData(handler) { send = handler; return { dispose() { send = null; } }; } dispose() { disposed++; }
   }
   const module = load('src/components/Terminal/XtermTerminal.jsx', {
-    react: { useEffect: effect => effects.push(effect), useRef: value => ({ current: value }) },
+    react: {
+      useEffect: effect => effects.push(effect), useRef: value => ({ current: value }),
+      useState: () => [historyUnavailable, value => { historyUnavailable = value; }],
+    },
     'react/jsx-runtime': require('react/jsx-runtime'),
     xterm: { Terminal: FakeTerminal }, '@xterm/addon-fit': { FitAddon: class { fit() { fit++; } } },
     '@tauri-apps/api/core': { invoke: async (command, args) => {
@@ -49,10 +53,10 @@ function terminalHarness({ id = 'terminal-1', alive = true, resizeFailure = fals
     atob, btoa, TextDecoder, TextEncoder, Uint8Array, navigator: { platform: 'MacIntel' },
     requestAnimationFrame: callback => { queueMicrotask(callback); return 1; },
   });
-  const tree = module.default({ sessionId: id, cwd: '/项目', existingSession: true });
-  tree.props.ref.current = {};
+  const render = () => module.default({ sessionId: id, cwd: '/项目', existingSession: true });
+  render().props.children.find(child => child?.props?.ref).props.ref.current = {};
   const cleanup = effects.map(effect => effect());
-  return { calls, output, listeners, pendingListen, cleanup: () => cleanup.forEach(fn => fn?.()), send: data => send?.(data), disposed: () => disposed, fit: () => fit };
+  return { calls, output, listeners, pendingListen, render, cleanup: () => cleanup.forEach(fn => fn?.()), send: data => send?.(data), disposed: () => disposed, fit: () => fit };
 }
 
 test('Cmd + left click opens terminal web links in the default browser', async t => {
@@ -122,6 +126,19 @@ test('managed snapshots and queued or late events display each byte once, includ
   emit(base + line.length + 2, line.subarray(2));
   emit(base + 2 * line.length, line);
   assert.equal(Buffer.concat(env.output.map(data => Buffer.from(data))).toString(), '启动中\r\n'.repeat(3));
+});
+
+test('历史输出读取失败时单独提示，实时日志仍按原文展示', async t => {
+  const history = deferred();
+  const env = terminalHarness({ id: 'script-dev', buffer: history.promise });
+  t.after(env.cleanup);
+  await tick();
+  env.listeners['terminal-output-script-dev']({ payload: { offset: 0, data: btoa('ready') } });
+  history.reject(new Error('missing history'));
+  await tick();
+  const warning = env.render().props.children.find(child => child?.props?.role === 'status');
+  assert.equal(warning.props.children, '历史输出读取失败');
+  assert.equal(Buffer.concat(env.output).toString(), 'ready');
 });
 
 test('interactive terminals still accept base64 strings and keep identical output', async t => {

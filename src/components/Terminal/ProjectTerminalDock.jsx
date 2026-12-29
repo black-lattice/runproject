@@ -4,10 +4,11 @@ import { useTerminalSessionState } from '@/hooks/useTerminalSessions';
 import { clampTerminalHeight, DEFAULT_TERMINAL_HEIGHT, terminalHeightBounds, useTerminalPanelStore } from '@/store/useTerminalPanelStore';
 import TerminalWorkspace from './TerminalWorkspace';
 
-export default function ProjectTerminalDock({ project }) {
+export default function ProjectTerminalDock({ project, actions }) {
   const { visible, height, show, hide, setHeight } = useTerminalPanelStore();
   const { terminals } = useTerminalSessionState();
   const rootRef = useRef(null);
+  const barRef = useRef(null);
   const dragRef = useRef(null);
   const previousCount = useRef(terminals.length);
   const [mounted, setMounted] = useState(visible);
@@ -19,10 +20,13 @@ export default function ProjectTerminalDock({ project }) {
   useLayoutEffect(() => {
     const container = rootRef.current?.parentElement;
     if (!container) return;
-    const measure = () => setContainerHeight(container.getBoundingClientRect().height);
+    const bar = barRef.current;
+    // 展开后底栏仍需展示跨项目的运行记录，拖动上限只计算剩余空间。
+    const measure = () => setContainerHeight(container.clientHeight - bar.offsetHeight);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(container);
+    observer.observe(bar);
     return () => observer.disconnect();
   }, []);
 
@@ -45,12 +49,6 @@ export default function ProjectTerminalDock({ project }) {
 
   return (
     <section ref={rootRef} className="relative z-30 shrink-0 border-t border-border bg-background" aria-label="项目终端">
-      {!visible && <button type="button" onClick={show} aria-expanded={false} aria-controls="project-terminal-panel"
-        className="term-dock-toggle">
-        <Terminal className="h-3.5 w-3.5" />终端
-        {terminals.length > 0 && <span>{terminals.length} 个会话</span>}
-        <ChevronUp className="ml-auto h-3.5 w-3.5" />
-      </button>}
       <div id="project-terminal-panel" hidden={!visible} style={{ height: displayedHeight }}>
         <div role="separator" aria-label="调整终端高度" aria-orientation="horizontal" aria-valuemin={bounds.min}
           aria-valuemax={bounds.max} aria-valuenow={displayedHeight} aria-controls="project-terminal-panel" tabIndex={0}
@@ -79,6 +77,16 @@ export default function ProjectTerminalDock({ project }) {
           onPointerCancel={() => { dragRef.current = null; setDragHeight(null); }}
           onLostPointerCapture={() => { dragRef.current = null; setDragHeight(null); }} />
         {mounted && <TerminalWorkspace cwd={project?.path} title={project?.name} visible={visible} onHide={hide} />}
+      </div>
+      <div className="term-dock-bar" ref={barRef}>
+        <button type="button" className="term-dock-toggle" onClick={visible ? hide : show}
+          aria-expanded={visible} aria-controls="project-terminal-panel"
+          title={visible ? '收起终端，保留会话运行' : `展开终端（${terminals.length} 个会话）`}>
+          <Terminal size={14} aria-hidden="true" />
+          终端
+          <ChevronUp className={visible ? 'rotate-180' : ''} size={14} aria-hidden="true" />
+        </button>
+        <div className="term-dock-actions">{actions}</div>
       </div>
     </section>
   );

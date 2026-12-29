@@ -1,28 +1,40 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef } from 'react';
+import { cn } from '@/lib/utils';
 import { createPortal } from 'react-dom';
 
 const DialogContext = createContext(null);
 
 export function Dialog({ open, onOpenChange, children }) {
-	return (
-		<DialogContext.Provider value={{ open, onOpenChange }}>
-			{children}
-		</DialogContext.Provider>
-	);
+	return <DialogContext.Provider value={{ open, onOpenChange }}>{children}</DialogContext.Provider>;
 }
 
-export function DialogContent({ children, className = '' }) {
+export function DialogContent({ children, className = '', ...props }) {
 	const ctx = useContext(DialogContext);
+	const ref = useRef(null);
+	useLayoutEffect(() => {
+		const dialog = ref.current;
+		if (!dialog) return;
+		dialog.showModal();
+		return () => dialog.close();
+	}, [ctx?.open]);
 	if (!ctx?.open) return null;
 
 	return createPortal(
-		<div className='fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm'>
-			<div
-				className={`bg-popover text-popover-foreground border border-border/80 rounded-xl shadow-2xl shadow-black/20 w-full max-w-lg mx-4 overflow-hidden ${className}`}>
-				{children}
-			</div>
-		</div>,
-		document.body
+		<dialog
+			{...props}
+			ref={ref}
+			className={cn('app-dialog max-w-lg', className)}
+			onCancel={(event) => {
+				event.preventDefault();
+				ctx.onOpenChange(false);
+			}}
+			onClick={(event) => {
+				if (event.target === ref.current) ctx.onOpenChange(false);
+			}}
+		>
+			{children}
+		</dialog>,
+		document.body,
 	);
 }
 
@@ -35,18 +47,20 @@ export function DialogTitle({ children, className = '' }) {
 }
 
 export function DialogFooter({ children, className = '' }) {
-	return <div className={`p-4 border-t border-border/80 bg-muted/35 flex justify-end gap-2 ${className}`}>{children}</div>;
+	return (
+		<div
+			className={`p-4 border-t border-border/80 bg-muted/35 flex justify-end gap-2 ${className}`}
+		>
+			{children}
+		</div>
+	);
 }
 
 export function DialogClose({ children, className = '' }) {
 	const ctx = useContext(DialogContext);
 	return (
-		<button
-			type='button'
-			className={className}
-			onClick={() => ctx?.onOpenChange?.(false)}>
+		<button type="button" className={className} onClick={() => ctx?.onOpenChange?.(false)}>
 			{children}
 		</button>
 	);
 }
-

@@ -1,33 +1,20 @@
-.tray-todos .tray-panel-summary { padding: 9px 8px 5px; }
 .tray-todos-list { list-style: none; margin: 0; padding: 0; }
-.tray-todo-row { display: flex; align-items: center; gap: 8px; min-height: 37px; padding: 6px 8px; border-radius: 5px; cursor: pointer; }
-.tray-todo-row:hover { background: var(--tray-hover); }
+.tray-todo-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; border-radius: 7px; cursor: pointer; }
+.tray-todo-row:hover, .tray-todo-row:focus-within { background: var(--tray-hover); }
 .tray-todo-row input {
-  display: grid;
-  place-items: center;
-  appearance: none;
-  -webkit-appearance: none;
+  appearance: auto;
   width: 16px;
   height: 16px;
+  margin: 0 3px 0 0;
   flex: none;
-  border: 1.5px solid hsl(var(--muted-foreground) / .49);
-  border-radius: 5px;
+  accent-color: var(--tray-focus);
   cursor: inherit;
 }
-.tray-todo-row:hover input { border-color: var(--tray-focus); }
-.tray-todo-row input:checked { background: var(--tray-focus); border-color: var(--tray-focus); }
-.tray-todo-row input:checked::after {
-  content: "";
-  width: 5px;
-  height: 9px;
-  border: solid hsl(var(--primary-foreground));
-  border-width: 0 2px 2px 0;
-  transform: translateY(-1px) rotate(45deg);
-}
-.tray-todo-row input:focus-visible { outline: 2px solid var(--tray-focus); outline-offset: 2px; }
-.tray-todo-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.tray-todo-done > span { text-decoration: line-through; color: var(--tray-secondary); }
-.tray-todo-completed-start { border-top: 0.5px solid var(--tray-separator); margin-top: 6px; padding-top: 6px; }
+.tray-todo-title { flex: 1; min-width: 0; font-size: 13px; }
+.tray-todo-title svg { display: inline; margin-left: 6px; vertical-align: -2px; color: var(--tray-secondary); }
+.tray-todo-meta { font-size: 11.5px; color: var(--tray-secondary); max-width: 32%; }
+.tray-todo-done .tray-todo-title { text-decoration: line-through; color: var(--tray-secondary); }
+.tray-todo-completed-start { border-top: 1px solid var(--tray-separator); margin-top: 6px; padding-top: 6px; }
 .tray-todos-sync { display: block; padding: 2px 8px; color: var(--tray-secondary); font-size: 11px; }
 
 .tray-todo-composer { margin: 3px 0 6px; }
