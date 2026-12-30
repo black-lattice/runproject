@@ -61,11 +61,17 @@ button:disabled,
   background: hsl(var(--background));
 }
 .app-titlebar {
-  flex: 0 0 36px;
+  --window-controls: 0px;
+  --titlebar-button-size: 28px;
+  flex: none;
   position: relative;
   display: grid;
-  /* 两翼等宽，只有窄窗口下才让导航避开原生窗口按钮和右侧工具。 */
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  /* 明确行高，避免 macOS WebView 只按按钮高度排布。原生窗口按钮位置与此同步。 */
+  grid-template-rows: 42px;
+  /* 终端页没有侧栏按钮，仍为它留位，避免窄窗口切页时导航横跳。 */
+  grid-template-columns:
+    minmax(calc(var(--window-controls) + var(--titlebar-button-size)), 1fr)
+    auto minmax(max-content, 1fr);
   column-gap: 8px;
   align-items: center;
   padding: 0 12px;
@@ -78,9 +84,10 @@ button:disabled,
 .app-titlebar > .app-tool {
   grid-area: 1 / 1;
   justify-self: start;
+  margin-left: var(--window-controls);
 }
-.mac-overlay > .app-tool {
-  margin-left: 70px;
+.app-titlebar.mac-overlay {
+  --window-controls: 70px;
 }
 .app-tabbar {
   grid-area: 1 / 2;
@@ -100,7 +107,7 @@ button:disabled,
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 26px;
+  height: var(--titlebar-button-size, 26px);
   min-width: 28px;
   border-radius: 6px;
   font-size: 12px;
