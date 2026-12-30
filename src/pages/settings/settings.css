@@ -4,8 +4,8 @@
 }
 .settings-sidebar h1 {
   margin: 0 10px 12px;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--text-small);
+  line-height: 1.4;
   font-weight: 550;
   color: hsl(var(--muted-foreground));
 }
@@ -22,7 +22,7 @@
   gap: 10px;
   align-items: center;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 .settings-sidebar button:hover {
   background: hsl(var(--foreground) / .04);
@@ -46,10 +46,10 @@
   max-width: 970px;
   margin: 0 auto;
   padding: clamp(22px, 5cqi, 46px) clamp(18px, 6cqi, 64px);
-  font-size: 13px;
+  font-size: var(--text-body);
 }
 .settings-content-inner h2 {
-  font-size: 23px;
+  font-size: var(--text-title);
   letter-spacing: -.45px;
   line-height: 1.4;
   font-weight: 660;
@@ -70,13 +70,13 @@
   gap: 10px;
 }
 .settings-content :is(h3, label, dt) {
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 550;
 }
 .settings-content p,
 .about-facts dd,
 .mcp-settings {
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.55;
 }
 .settings-row p {
@@ -95,7 +95,7 @@
   background: hsl(var(--muted));
   box-shadow: none;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 .settings-content :is(button[role="combobox"], .about-facts button, .mcp-settings button):hover {
   background: hsl(var(--foreground) / .09);
@@ -123,11 +123,11 @@
   border-bottom: 0;
 }
 .mcp-settings :is(code, pre) {
-  font-size: 11.5px;
+  font-size: var(--text-meta);
 }
 .appearance-settings h3 {
   margin: 27px 0 13px;
-  line-height: 19px;
+  line-height: 1.4;
   font-weight: 600;
 }
 .appearance-settings .themes {
@@ -142,7 +142,7 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--text-small);
   border-radius: 8px;
 }
 .appearance-settings .themes button[aria-pressed='true'] {
@@ -221,6 +221,69 @@
 .appearance-settings .swatches button[aria-pressed='true'] {
   outline: 2px solid var(--chip);
   outline-offset: 3px;
+}
+.font-size-setting {
+  max-width: 555px;
+  margin-top: 27px;
+}
+.font-size-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.font-size-heading h3 {
+  margin: 0;
+}
+.font-size-heading button {
+  font-size: var(--text-small);
+  color: hsl(var(--primary));
+  padding-block: 3px;
+}
+.font-size-heading button:enabled:hover {
+  text-decoration: underline;
+}
+.font-size-heading button:disabled {
+  color: hsl(var(--muted-foreground));
+  opacity: .65;
+}
+.font-size-options {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 3px;
+  gap: 2px;
+  background: hsl(var(--segments));
+  border-radius: 9px;
+}
+.font-size-options label {
+  position: relative;
+  cursor: pointer;
+}
+.font-size-options span {
+  display: grid;
+  place-items: center;
+  min-height: 30px;
+  font-size: var(--text-body);
+  border-radius: 6px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.font-size-options label:hover span {
+  background: hsl(var(--foreground) / .05);
+}
+.font-size-options input:checked + span {
+  background: hsl(var(--segment-selected));
+  color: hsl(var(--primary));
+  font-weight: 600;
+  box-shadow: 0 1px 3px #0002, 0 0 0 1px #00000006;
+}
+.font-size-options input:focus-visible + span {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}
+.font-size-setting p {
+  margin-top: 8px;
+  color: hsl(var(--muted-foreground));
 }
 @container settings (max-width: 420px) {
   .settings-row > div:first-child {

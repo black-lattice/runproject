@@ -18,14 +18,16 @@ const XtermTerminal = ({
 	active = true,
 	compact = false
 }) => {
-	const { isDark } = useAppAppearance();
+	const { isDark, fontSize: baseFontSize } = useAppAppearance();
+	const fontSize = compact ? baseFontSize - 1 : baseFontSize;
 	const containerRef = useRef(null);
 	const terminalRef = useRef(null);
 	const fitAddonRef = useRef(null);
 	const closedRef = useRef(false);
 	const [historyUnavailable, setHistoryUnavailable] = useState(false);
-	const fitVisible = useTerminalViewport({ containerRef, terminalRef, fitAddonRef, sessionId, active, isDark });
+	const fitVisible = useTerminalViewport({ containerRef, terminalRef, fitAddonRef, sessionId, active, isDark, fontSize });
 
+	// 字号只在创建时初始化，后续交给视口更新，避免重新挂载会话和重放日志。
 	useEffect(() => {
 		if (!containerRef.current) return;
 
@@ -120,7 +122,7 @@ const XtermTerminal = ({
 		terminal = new Terminal({
 			linkHandler,
 			cursorBlink: true,
-			fontSize: compact ? 12 : 13,
+			fontSize,
 			lineHeight: compact ? 1.35 : 1.45,
 			minimumContrastRatio: 4.5,
 			fontFamily: 'ui-monospace, Menlo, Monaco, monospace',

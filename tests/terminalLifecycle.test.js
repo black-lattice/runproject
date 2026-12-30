@@ -15,13 +15,16 @@ function load(file, imports, globals) {
   return module.exports;
 }
 
-function terminalHarness({ id = 'terminal-1', alive = true, resizeFailure = false, delayedListen = false, buffer, imports = {} } = {}) {
+function terminalHarness({
+  id = 'terminal-1', alive = true, resizeFailure = false, delayedListen = false,
+  buffer, imports = {}, compact = false, fontSize = 14,
+} = {}) {
   const effects = [], listeners = {}, calls = [], output = [], pendingListen = deferred();
-  let send, disposed = 0;
+  let send, options, disposed = 0;
   let fit = 0;
   let historyUnavailable = false;
   class FakeTerminal {
-    constructor() { this.cols = 80; this.rows = 24; }
+    constructor(config) { options = config; this.cols = 80; this.rows = 24; }
     loadAddon() {} open() {} write(text) { output.push(text); }
     onData(handler) { send = handler; return { dispose() { send = null; } }; } dispose() { disposed++; }
   }
@@ -44,7 +47,7 @@ function terminalHarness({ id = 'terminal-1', alive = true, resizeFailure = fals
       return () => delete listeners[name];
     } },
     '@/store/useAppStore': { useAppStore: { getState: () => ({ runningCommands: {} }) } },
-    '@/components/AppTheme': { useAppAppearance: () => ({ isDark: true }) },
+    '@/components/AppTheme': { useAppAppearance: () => ({ isDark: true, fontSize }) },
     '@/hooks/use-toast': { toast() {} },
     './useTerminalViewport': { __esModule: true, default: () => () => { fit++; return true; }, terminalTheme: () => ({}) },
     'xterm/css/xterm.css': {},
@@ -53,11 +56,23 @@ function terminalHarness({ id = 'terminal-1', alive = true, resizeFailure = fals
     atob, btoa, TextDecoder, TextEncoder, Uint8Array, navigator: { platform: 'MacIntel' },
     requestAnimationFrame: callback => { queueMicrotask(callback); return 1; },
   });
-  const render = () => module.default({ sessionId: id, cwd: '/项目', existingSession: true });
+  const render = () => module.default({ sessionId: id, cwd: '/项目', existingSession: true, compact });
   render().props.children.find(child => child?.props?.ref).props.ref.current = {};
   const cleanup = effects.map(effect => effect());
-  return { calls, output, listeners, pendingListen, render, cleanup: () => cleanup.forEach(fn => fn?.()), send: data => send?.(data), disposed: () => disposed, fit: () => fit };
+  return {
+    calls, output, listeners, options, pendingListen, render,
+    cleanup: () => cleanup.forEach(fn => fn?.()), send: data => send?.(data),
+    disposed: () => disposed, fit: () => fit,
+  };
 }
+
+test('both terminal layouts start at the preferred size, with compact logs one pixel smaller', t => {
+  for (const compact of [false, true]) {
+    const env = terminalHarness({ fontSize: 17, compact });
+    t.after(env.cleanup);
+    assert.equal(env.options.fontSize, compact ? 16 : 17);
+  }
+});
 
 test('Cmd + left click opens terminal web links in the default browser', async t => {
   // Run xterm with its real buffer and addons, without mounting a browser DOM.
@@ -217,9 +232,21 @@ test('ResizeObserver fits a visible terminal to its container, ignores hidden te
     window: { addEventListener() {}, removeEventListener() {} },
   });
   const flush = () => { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(fn => fn()); };
-  const fitAddonRef = { current: { fit: () => { fits++; terminal.cols = 100; terminal.rows = 12; } } };
-  viewport.default({ containerRef: { current: container }, terminalRef, fitAddonRef, sessionId: 'terminal-1', active: true, isDark: true });
-  const cleanup = effects.splice(0).map(effect => effect());
+  const fitAddonRef = { current: {
+    fit() {
+      fits++;
+      terminal.cols = Math.floor(container.clientWidth / (terminal.options.fontSize / 2));
+      terminal.rows = 12;
+    },
+  } };
+  const containerRef = { current: container };
+  let cleanup = [];
+  const update = (fontSize, active = true) => {
+    cleanup.forEach(fn => fn?.());
+    viewport.default({ containerRef, terminalRef, fitAddonRef, sessionId: 'terminal-1', active, isDark: true, fontSize });
+    cleanup = effects.splice(0).map(effect => effect());
+  };
+  update(14);
   flush(); await tick();
   assert.equal(fits, 1); assert.equal(focused, 1);
   assert.equal(calls[0].args.rows, 12);
@@ -235,6 +262,16 @@ test('ResizeObserver fits a visible terminal to its container, ignores hidden te
   assert.equal(terminal.options.fontFamily, fontFamily);
   assert.equal(fits, 3);
   assert.equal(calls.length, 3);
+  update(16); flush();
+  assert.equal(terminal.options.fontSize, 16);
+  assert.equal(calls.at(-1).args.cols, 80);
+  update(17, false); flush();
+  assert.equal(calls.length, 4);
+  assert.equal(terminal.options.fontSize, 16);
+  update(17); flush();
+  assert.equal(terminal.options.fontSize, 17);
+  assert.equal(calls.at(-1).args.cols, 75);
+  assert.ok(calls.every(call => call.command === 'resize_terminal' && call.args.sessionId === 'terminal-1'));
   cleanup.forEach(fn => fn?.());
   assert.equal(observers[0].disconnected, true);
 });

@@ -25,21 +25,21 @@
   align-items: center;
 }
 .command-heading { flex: none; gap: 8px; margin: 22px 0 5px; }
-.command-heading h3 { font-size: 16px; font-weight: 620; letter-spacing: -.01em; white-space: nowrap; }
+.command-heading h3 { font-size: var(--text-heading); font-weight: 620; letter-spacing: -.01em; white-space: nowrap; }
 .command-heading h3 span {
   margin-left: 4px;
-  font-size: 12px;
+  font-size: var(--text-small);
   color: var(--project-soft);
   font-weight: 400;
 }
 .command-heading .project-search { margin-left: auto; width: min(46%, 179px); height: 27px; }
-.project-page .command-heading input { font-size: 12px; min-width: 0; }
+.project-page .command-heading input { font-size: var(--text-small); min-width: 0; }
 .command-list { margin-inline: -9px; padding-bottom: 12px; }
 .command-section {
   margin: 10px 9px 3px;
   gap: 6px;
   height: 23px;
-  font-size: 11.5px;
+  font-size: var(--text-meta);
   font-weight: 550;
   color: var(--project-soft);
 }
@@ -73,19 +73,19 @@
   min-width: 0;
 }
 .command-identity { gap: 6px; min-width: 0; }
-.command-name { font-size: 13.5px; font-weight: 550; letter-spacing: -.01em; }
-.command-tags { max-width: 48%; flex: none; font-size: 11px; color: var(--project-soft); }
+.command-name { font-size: calc(var(--text-body) + 0.5px); font-weight: 550; letter-spacing: -.01em; }
+.command-tags { max-width: 48%; flex: none; font-size: var(--text-caption); color: var(--project-soft); }
 .command-tags.is-production { color: hsl(var(--warning)); font-weight: 550; }
 .command-copy {
   text-align: left;
   width: fit-content;
   max-width: 100%;
   color: var(--project-soft);
-  font: 12px/1.6 var(--project-mono);
+  font: var(--text-small)/1.6 var(--project-mono);
 }
 .command-copy code { font: inherit; }
 .command-copy:hover { color: hsl(var(--foreground)); }
-.command-status { flex: none; gap: 5px; margin-right: 5px; font-size: 11.5px; white-space: nowrap; color: var(--project-soft); }
+.command-status { flex: none; gap: 5px; margin-right: 5px; font-size: var(--text-meta); white-space: nowrap; color: var(--project-soft); }
 .command-status:is([data-state=running], [data-state=succeeded]) { color: hsl(var(--success)); }
 .command-status[data-state=failed] { color: hsl(var(--destructive)); }
 .command-status:is([data-state=busy],[data-state=stale]) { color: hsl(var(--warning)); }
@@ -98,12 +98,12 @@
 @container project (max-width: 665px) {
   .command-heading { margin-top: 16px; }
   .command-detail { display: flex; flex-direction: column; align-items: stretch; gap: 1px; }
-  .command-copy { font-size: 11.5px; }
+  .command-copy { font-size: var(--text-meta); }
   .command-row { min-height: 51px; gap: 4px; }
 }
 @container project (max-width: 425px) {
-  .command-status { margin-right: 0; gap: 3px; font-size: 11px; }
-  .command-name { font-size: 12.5px; }
+  .command-status { margin-right: 0; gap: 3px; font-size: var(--text-caption); }
+  .command-name { font-size: var(--text-label); }
   .command-row { padding-inline: 7px 3px; gap: 3px; }
   .project-page .command-row :is(.project-tool, .command-control) { width: 23px; }
   .command-row .script-run-actions { gap: 0; }

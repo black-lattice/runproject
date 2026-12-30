@@ -11,6 +11,9 @@ import {
   ACCENT_STORAGE_KEY,
   normalizeAccent,
   APPEARANCE_STORAGE_KEY,
+  DEFAULT_FONT_SIZE,
+  FONT_SIZE_STORAGE_KEY,
+  normalizeFontSize,
   normalizeAppearance,
   readAppearance,
   isDarkAppearance,
@@ -20,7 +23,7 @@ const AppearanceContext = createContext(null);
 export const useAppAppearance = () => useContext(AppearanceContext);
 
 // Read the CSS roles so native controls, Tailwind and Ant portals stay in sync.
-function readTheme(isDark) {
+function readTheme(isDark, fontSize) {
   const styles = getComputedStyle(document.documentElement);
   const color = (name) => `hsl(${styles.getPropertyValue(`--${name}`).trim()})`;
   return {
@@ -49,13 +52,13 @@ function readTheme(isDark) {
       colorFillTertiary: color("muted"),
       colorPrimaryBg: color("accent"),
       fontFamily: styles.getPropertyValue("--font-sans").trim(),
-      fontSize: 13,
-      fontSizeSM: 12,
+      fontSize,
+      fontSizeSM: fontSize - 1,
       fontWeightStrong: 600,
       lineHeight: 1.6,
       borderRadius: 7,
-      controlHeight: 30,
-      controlHeightSM: 26,
+      controlHeight: Math.max(30, fontSize * 2),
+      controlHeightSM: Math.max(26, (fontSize - 1) * 2),
       boxShadow: styles.getPropertyValue("--shadow-popover").trim(),
       boxShadowSecondary: styles.getPropertyValue("--shadow-popover").trim(),
     },
@@ -75,6 +78,13 @@ export default function AppTheme({ children }) {
       return normalizeAccent(window.localStorage.getItem(ACCENT_STORAGE_KEY));
     } catch {
       return "blue";
+    }
+  });
+  const [fontSize, setStoredFontSize] = useState(() => {
+    try {
+      return normalizeFontSize(window.localStorage.getItem(FONT_SIZE_STORAGE_KEY));
+    } catch {
+      return DEFAULT_FONT_SIZE;
     }
   });
   const [systemDark, setSystemDark] = useState(
@@ -101,6 +111,11 @@ export default function AppTheme({ children }) {
     setStoredAccent(next);
     save(ACCENT_STORAGE_KEY, next);
   };
+  const setFontSize = value => {
+    const next = normalizeFontSize(value);
+    setStoredFontSize(next);
+    save(FONT_SIZE_STORAGE_KEY, String(next));
+  };
   useLayoutEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const syncSystem = () => setSystemDark(media.matches);
@@ -112,6 +127,10 @@ export default function AppTheme({ children }) {
       }
       if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) {
         setStoredPreference(normalizeAppearance(event.newValue));
+        setSaveError("");
+      }
+      if (event.key === FONT_SIZE_STORAGE_KEY || event.key === null) {
+        setStoredFontSize(normalizeFontSize(event.newValue));
         setSaveError("");
       }
     };
@@ -126,11 +145,13 @@ export default function AppTheme({ children }) {
   useLayoutEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);
     document.documentElement.dataset.accent = accent;
-    setAppTheme(readTheme(isDark));
-  }, [isDark, accent]);
+    // 只调文字层级，保留标题栏、拖动区和侧栏的实际像素尺寸。
+    document.documentElement.style.setProperty("--text-body", `${fontSize}px`);
+    setAppTheme(readTheme(isDark, fontSize));
+  }, [isDark, accent, fontSize]);
   return (
     <AppearanceContext.Provider
-      value={{ preference, isDark, setPreference, accent, setAccent, saveError }}
+      value={{ preference, isDark, setPreference, accent, setAccent, fontSize, setFontSize, saveError }}
     >
       <ConfigProvider locale={zhCN} theme={appTheme}>
         {children}

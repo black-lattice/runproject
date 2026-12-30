@@ -3,13 +3,13 @@
   align-items: center;
 }
 .script-runs, .run-summary, .run-tool { gap: 5px; }
-.script-runs { flex: none; color: hsl(var(--muted-foreground)); font-size: 12px; }
+.script-runs { flex: none; color: hsl(var(--muted-foreground)); font-size: var(--text-small); }
 .script-runs > span + span { border-left: 1px solid hsl(var(--input)); padding-left: 5px; }
 .run-summary, .run-tool {
   min-height: 24px;
   padding: 0 6px;
   border-radius: var(--control-radius);
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.25;
   white-space: nowrap;
 }
@@ -19,10 +19,10 @@
 }
 .run-history {
   width: min(462px, 100vw - 16px);
-  font-size: 12px;
+  font-size: var(--text-small);
   color: hsl(var(--muted-foreground));
 }
-.run-history h3 { font-size: 13px; font-weight: 600; color: hsl(var(--foreground)); }
+.run-history h3 { font-size: var(--text-body); font-weight: 600; color: hsl(var(--foreground)); }
 .run-history h3 span { font-weight: 400; margin-left: 4px; color: hsl(var(--muted-foreground)); }
 .run-history > p { padding-top: 10px; }
 .run-history ul { margin-top: 4px; }
@@ -36,18 +36,18 @@
 .script-run-row + .script-run-row { border-top: 1px solid hsl(var(--border)); }
 .script-run-identity { flex: 1 1 214px; min-width: 0; }
 .script-run-title, .script-run-meta { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-.script-run-title { color: hsl(var(--foreground)); font-size: 13px; overflow-wrap: anywhere; }
+.script-run-title { color: hsl(var(--foreground)); font-size: var(--text-body); overflow-wrap: anywhere; }
 .script-run-project { font-weight: 600; text-align: left; }
 .script-run-project:enabled:hover { color: hsl(var(--primary)); }
 .script-run-path {
   display: block;
-  font-size: 11px;
+  font-size: var(--text-caption);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   margin-block: 2px;
 }
-.script-run-meta { font-size: 11.5px; gap: 8px; }
+.script-run-meta { font-size: var(--text-meta); gap: 8px; }
 .run-live-label { color: hsl(var(--success)); }
 .script-runs-warning { gap: 8px; margin-top: 8px; }
 .script-runs-warning, .script-run-error, .run-tool.stop, .run-tool.stop:enabled:hover {
@@ -59,5 +59,5 @@
 .script-run-actions button:disabled { opacity: .5; }
 @media (max-width: 400px) {
   .script-runs, .run-summary { gap: 3px; }
-  .run-summary { padding-inline: 3px; font-size: 11px; }
+  .run-summary { padding-inline: 3px; font-size: var(--text-caption); }
 }

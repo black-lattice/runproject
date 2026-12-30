@@ -18,6 +18,14 @@ module.exports = {
 			}
 		},
 		extend: {
+			fontSize: {
+				caption: ['var(--text-caption)', '1.45'],
+				xs: ['var(--text-small)', '1.4'],
+				ui: ['var(--text-body)', '1.45'],
+				sm: ['var(--text-content)', '1.45'],
+				base: ['var(--text-heading)', '1.5'],
+				lg: ['calc(var(--text-body) + 5px)', '1.5']
+			},
 			colors: {
                 success: 'hsl(var(--success))',
                 warning: 'hsl(var(--warning))',

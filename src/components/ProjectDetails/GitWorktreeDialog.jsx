@@ -207,7 +207,7 @@ export default function GitWorktreeDialog({
         {worktrees.map((tree) => (
           <li key={tree.path} className="flex items-center justify-between gap-3 flex-wrap py-3">
             <div className="min-w-0 max-w-full flex-[1_1_15rem]">
-              <div className="flex flex-wrap items-center gap-2 text-[13px]">
+              <div className="flex flex-wrap items-center gap-2 text-ui">
                 <GitBranch size={14} className="shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 break-all">{tree.branch || 'HEAD'}</span>
                 {tree.is_main && <span className="text-xs text-primary whitespace-nowrap">主目录</span>}

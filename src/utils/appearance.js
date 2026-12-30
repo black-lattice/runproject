@@ -27,3 +27,11 @@ export const ACCENT_COLORS = [
 export function normalizeAccent(value) {
   return ACCENT_COLORS.some(color => color.value === value) ? value : 'blue';
 }
+
+export const FONT_SIZE_STORAGE_KEY = 'runproject-font-size';
+export const FONT_SIZES = [13, 14, 15, 16, 17];
+export const DEFAULT_FONT_SIZE = 14;
+
+export function normalizeFontSize(value) {
+  return FONT_SIZES.find(size => value === size || value === String(size)) ?? DEFAULT_FONT_SIZE;
+}

@@ -36,7 +36,7 @@
 .project-search:focus-within { background: hsl(var(--primary) / .085); }
 .project-page .project-search input {
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   width: 100%;
   min-width: 0;
   height: 29px;
@@ -91,15 +91,15 @@
   min-height: 32px;
   padding: 5px 9px;
   text-align: left;
-  font-size: 12.5px;
-  line-height: 20px;
+  font-size: var(--text-label);
+  line-height: 1.4;
   outline-offset: -2px;
 }
 .tree-select svg { color: var(--project-soft); stroke-width: 1.75; }
 .tree-select[aria-current=page] svg { color: hsl(var(--primary)); fill: hsl(var(--primary) / .14); }
 .tree-workspace { margin-bottom: 2px; }
 .tree-workspace .tree-select {
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
   color: color-mix(in srgb, var(--project-soft), currentColor 20%);
   gap: 5px;
@@ -108,8 +108,8 @@
 }
 .tree-workspace small, .tree-project .project-live-dot { margin-left: auto; }
 .tree-select small, .tree-meta {
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--text-caption);
+  line-height: 1.4;
   font-weight: 450;
   color: var(--project-soft);
 }
@@ -125,7 +125,7 @@
 .tree-add {
   flex: none;
   gap: 7px;
-  font-size: 12.5px;
+  font-size: var(--text-label);
   min-height: 32px;
   padding: 0 9px;
   color: var(--project-soft);
@@ -135,7 +135,7 @@
 .tree-empty, .command-empty {
   text-align: center;
   padding: 44px 0;
-  font-size: 13px;
+  font-size: var(--text-body);
   color: var(--project-soft);
 }
 @media (hover: hover) {
@@ -176,7 +176,7 @@
 .project-actions { flex: none; gap: 2px; }
 .project-actions svg, .project-env svg { stroke-width: 1.75; }
 .project-heading h2, .project-welcome h2 {
-  font-size: 21px;
+  font-size: calc(var(--text-body) + 8px);
   line-height: 1.28;
   font-weight: 670;
   letter-spacing: -.03em;
@@ -218,13 +218,13 @@
   white-space: nowrap;
   text-align: left;
   color: var(--project-soft);
-  font: 11.5px/1.65 var(--project-mono);
+  font: var(--text-meta)/1.65 var(--project-mono);
   border-radius: 3px;
 }
 .project-tip { max-width: min(460px, 100vw - 24px); overflow-wrap: anywhere; }
-.project-tip strong { font-size: 13px; font-weight: 600; }
-.project-tip code { display: block; font-size: 12px; }
-.project-tip p { font-size: 12px; color: hsl(var(--muted-foreground)); }
+.project-tip strong { font-size: var(--text-body); font-weight: 600; }
+.project-tip code { display: block; font-size: var(--text-small); }
+.project-tip p { font-size: var(--text-small); color: hsl(var(--muted-foreground)); }
 .project-env, .env-group, .project-env .env-choice { gap: 5px; }
 .project-env { flex-wrap: wrap; margin-top: 16px; }
 .env-group { max-width: 100%; }
@@ -245,9 +245,9 @@
   border-radius: 6px;
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 500;
-  line-height: 17px;
+  line-height: 1.4;
   white-space: nowrap;
 }
 .project-env .env-choice svg { color: var(--project-soft); }
@@ -261,20 +261,20 @@
 
 @container project (max-width: 665px) {
   .project-scroll { padding-top: 15px; }
-  .project-heading h2 { font-size: 19px; }
+  .project-heading h2 { font-size: calc(var(--text-body) + 6px); }
   .project-env { margin-top: 10px; }
   .env-runtimes::before { display: none; }
 }
 @container project (max-width: 480px) {
   .project-scroll { padding: 14px; }
   .project-heading .project-folder { display: none; }
-  .project-heading h2 { font-size: 18px; }
-  .project-path { font-size: 11px; }
+  .project-heading h2 { font-size: calc(var(--text-body) + 5px); }
+  .project-path { font-size: var(--text-caption); }
   .project-actions { gap: 0; }
   .project-actions .project-tool { width: 25px; }
   .project-env, .env-group, .project-env .env-choice { gap: 4px; }
   .project-env .project-tool { width: 22px; }
-  .project-env .env-choice { padding-inline: 6px; font-size: 11.5px; }
+  .project-env .env-choice { padding-inline: 6px; font-size: var(--text-meta); }
 }
 .project-welcome {
   min-height: 100%;
@@ -286,8 +286,8 @@
   text-align: center;
 }
 .project-welcome p, .project-welcome small { color: var(--project-soft); }
-.project-welcome p { max-width: 300px; font-size: 14px; line-height: 1.65; }
-.project-welcome small { font-size: 12px; }
+.project-welcome p { max-width: 300px; font-size: var(--text-content); line-height: 1.65; }
+.project-welcome small { font-size: var(--text-small); }
 
 /* 菜单渲染在页面外，直接使用全局主题颜色。 */
 .project-popup, .project-picker {
@@ -299,14 +299,14 @@
 }
 .project-picker [role=group] > :first-child, .tree-menu p {
   padding: 7px 9px;
-  font-size: 11.5px;
+  font-size: var(--text-meta);
   font-weight: 500;
   color: hsl(var(--muted-foreground));
 }
 .project-picker [role=option], .tree-menu button {
   border-radius: 6px;
   min-height: 31px;
-  font-size: 12.5px;
+  font-size: var(--text-label);
 }
 .project-picker [role=option][data-state=checked] {
   background: hsl(var(--primary) / .12);
@@ -323,12 +323,12 @@
 .tree-menu hr { margin: 5px 0; }
 .tree-menu button:enabled:is(:hover, :focus-visible) { background: hsl(var(--muted)); }
 .tree-menu button:disabled { opacity: .5; }
-.project-tag-form, .tree-confirm { padding: 8px; font-size: 13px; }
+.project-tag-form, .tree-confirm { padding: 8px; font-size: var(--text-body); }
 .project-tag-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .project-tag-form h3 { font-weight: 600; }
-.project-tag-form label { font-size: 12px; color: hsl(var(--muted-foreground)); }
-.project-tag-form input { color: hsl(var(--foreground)); font-size: 13px; }
-.project-popup button, .worktree-dialog button { font-size: 12.5px; }
+.project-tag-form label { font-size: var(--text-small); color: hsl(var(--muted-foreground)); }
+.project-tag-form input { color: hsl(var(--foreground)); font-size: var(--text-body); }
+.project-popup button, .worktree-dialog button { font-size: var(--text-label); }
 
 .worktree-dialog {
   margin: auto;
@@ -350,7 +350,7 @@
   gap: 8px;
   margin: 16px 0 20px;
 }
-.worktree-create :is(input, select) { height: 32px; min-width: 0; font-size: 13px; }
+.worktree-create :is(input, select) { height: 32px; min-width: 0; font-size: var(--text-body); }
 .worktree-dialog .project-tool.remove { color: hsl(var(--destructive)); }
 @media (max-width: 520px) {
   .worktree-create { grid-template-columns: minmax(0, 1fr); }

@@ -30,6 +30,15 @@
   --radius: 0.625rem;
   --control-radius: 6px;
   --page-padding: 24px;
+  /* AppTheme 在根元素设置基准字号，独立窗口和挂在 body 下的浮层共享同一套层级。 */
+  --text-body: 14px;
+  --text-caption: calc(var(--text-body) - 2px);
+  --text-meta: calc(var(--text-body) - 1.5px);
+  --text-small: calc(var(--text-body) - 1px);
+  --text-label: calc(var(--text-body) - .5px);
+  --text-content: calc(var(--text-body) + 1px);
+  --text-heading: calc(var(--text-body) + 3px);
+  --text-title: calc(var(--text-body) + 10px);
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'Inter Variable', Inter, system-ui, 'PingFang SC', 'Microsoft YaHei UI',
     'Microsoft YaHei', sans-serif;
@@ -103,7 +112,7 @@ body {
   color: hsl(var(--foreground));
   font-family: var(--font-sans);
   font-variant-ligatures: none;
-  font-size: 14px;
+  font-size: var(--text-body);
   line-height: 1.48;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
@@ -174,7 +183,7 @@ button:enabled:active:not([role='separator']) { filter: brightness(.92); }
 .page-heading-description {
   margin-top: 4px;
   color: hsl(var(--muted-foreground));
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.6;
 }
 .page-heading-actions {
@@ -184,7 +193,7 @@ button:enabled:active:not([role='separator']) { filter: brightness(.92); }
   flex-shrink: 0;
 }
 .section-title {
-  font-size: 16px;
+  font-size: var(--text-heading);
   font-weight: 600;
   line-height: 1.5;
 }
@@ -211,13 +220,13 @@ button:enabled:active:not([role='separator']) { filter: brightness(.92); }
   stroke-width: 1.6;
 }
 .page-empty-state h2 {
-  font-size: 20px;
+  font-size: calc(var(--text-body) + 7px);
   line-height: 1.5;
   font-weight: 600;
 }
 .page-empty-state > p {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: var(--text-content);
   line-height: 1.8;
   color: hsl(var(--muted-foreground));
 }

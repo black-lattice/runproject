@@ -28,7 +28,7 @@ Browse workspaces, inspect project scripts, and choose a project environment. Th
 | Git and editors | View and switch Git branches, and open a project in an editor or file manager |
 | To-dos | Organize tasks by day, evening, and list. Edit in place, undo a change, or switch to two columns |
 | MCP integration | Access local project, task, and script management from compatible MCP clients |
-| Appearance | Follow the system or choose light or dark mode, with five accent colors |
+| Appearance | Follow the system or choose light or dark mode, with five accent colors. Choose a base font size of 13–17 px (default 14 px) in Settings → Appearance to adjust all pages, the tray, and the built-in terminal. |
 
 ## Download and install
 

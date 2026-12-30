@@ -11,16 +11,19 @@ export function terminalTheme(element, isDark) {
   };
 }
 
-export default function useTerminalViewport({ containerRef, terminalRef, fitAddonRef, sessionId, active, isDark }) {
+export default function useTerminalViewport({ containerRef, terminalRef, fitAddonRef, sessionId, active, isDark, fontSize }) {
   const activeRef = useRef(active);
   activeRef.current = active;
 
   const fitVisible = useCallback(() => {
     const container = containerRef.current;
-    if (!activeRef.current || !container?.clientWidth || !container?.clientHeight || !terminalRef.current) return false;
+    const terminal = terminalRef.current;
+    if (!activeRef.current || !container?.clientWidth || !container?.clientHeight || !terminal) return false;
+    // xterm 在设置字号时立即测量字符，隐藏的面板要等恢复可见后再修改。
+    if (terminal.options.fontSize !== fontSize) terminal.options.fontSize = fontSize;
     fitAddonRef.current?.fit();
     return true;
-  }, [containerRef, terminalRef, fitAddonRef]);
+  }, [containerRef, terminalRef, fitAddonRef, fontSize]);
 
   useEffect(() => {
     const container = containerRef.current;

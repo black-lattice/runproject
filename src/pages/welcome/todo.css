@@ -30,11 +30,11 @@
   justify-content: flex-start;
   gap: 10px;
   min-height: 34px;
-  line-height: 20px;
+  line-height: 1.4;
   border-radius: 6px;
   padding: 0 10px;
   margin-block: 1px;
-  font-size: 13px;
+  font-size: var(--text-body);
   text-align: left;
 }
 .todo-nav > span, .todo-picker span, .todo-heading h2, .todo-meta {
@@ -43,11 +43,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.todo-nav small { margin-left: auto; color: var(--todo-secondary); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.todo-nav small { margin-left: auto; color: var(--todo-secondary); font-size: var(--text-small); font-weight: 400; font-variant-numeric: tabular-nums; }
 .todo-nav:hover { background: hsl(var(--foreground) / .04); }
 .todo-nav[aria-current="page"] { background: hsl(var(--sidebar-selection)); font-weight: 600; }
-.todo-sidebar h3 { font-size: 12px; line-height: 18px; font-weight: 550; color: var(--todo-secondary); padding: 24px 10px 5px; }
-.todo-sidebar .todo-new-list { flex: none; min-height: 32px; padding: 0 10px; justify-content: flex-start; color: var(--todo-secondary); font-size: 12px; border-radius: 6px; }
+.todo-sidebar h3 { font-size: var(--text-small); line-height: 1.4; font-weight: 550; color: var(--todo-secondary); padding: 24px 10px 5px; }
+.todo-sidebar .todo-new-list { flex: none; min-height: 32px; padding: 0 10px; justify-content: flex-start; color: var(--todo-secondary); font-size: var(--text-small); border-radius: 6px; }
 .todo-new-list:hover { color: var(--todo-blue); background: hsl(var(--foreground) / .04); }
 .todo-disc {
   --disc: var(--todo-blue);
@@ -72,13 +72,13 @@
 .todo-view { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; container: todo / inline-size; }
 .todo-content { width: 100%; max-width: 970px; margin: 0 auto; padding: clamp(22px, 5cqi, 46px) var(--todo-gutter); overflow: auto; flex: 1; }
 .todo-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
-.todo-heading h2 { font-size: 23px; font-weight: 660; letter-spacing: -.45px; line-height: 1.4; }
-.todo-heading span { font-size: 12px; color: var(--todo-secondary); white-space: nowrap; }
+.todo-heading h2 { font-size: var(--text-title); font-weight: 660; letter-spacing: -.45px; line-height: 1.4; }
+.todo-heading span { font-size: var(--text-small); color: var(--todo-secondary); white-space: nowrap; }
 .todo-groups { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
 .is-dual .todo-groups { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 28px; }
-.todo-group h3 { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600; line-height: 22px; margin-bottom: 10px; }
+.todo-group h3 { display: flex; align-items: center; gap: 9px; font-size: calc(var(--text-body) + 2px); font-weight: 600; line-height: 1.5; margin-bottom: 10px; }
 .todo-group h3::after { content: ""; height: 1px; background: hsl(var(--border)); flex: 1; margin-left: 4px; }
-.todo-group h3 small { font-size: 12px; color: var(--todo-secondary); font-weight: 400; }
+.todo-group h3 small { font-size: var(--text-small); color: var(--todo-secondary); font-weight: 400; }
 .todo-row { display: flex; align-items: center; min-height: var(--todo-row); padding: 4px 8px; margin: 0 -8px; gap: 8px; border-radius: 7px; }
 .todo-row:hover, .todo-row:focus-within { background: hsl(var(--muted)); }
 .todo-check { display: grid; place-items: center; flex: none; width: 24px; min-height: calc(var(--todo-row) - 8px); margin: 0 -1px 0 -4px; cursor: pointer; }
@@ -89,19 +89,19 @@
   min-width: 0;
   min-height: calc(var(--todo-row) - 8px);
   text-align: left;
-  font-size: 14px;
-  line-height: 21px;
+  font-size: var(--text-content);
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .todo-row.is-done .todo-title { color: var(--todo-secondary); text-decoration: line-through; }
 .todo-title svg { display: inline; margin-left: 8px; vertical-align: -2px; color: var(--todo-secondary); }
-.todo-meta { font-size: 11.5px; color: var(--todo-secondary); max-width: 32%; }
-.todo-empty { color: var(--todo-secondary); font-size: 13px; padding: 14px 0; }
+.todo-meta { font-size: var(--text-meta); color: var(--todo-secondary); max-width: 32%; }
+.todo-empty { color: var(--todo-secondary); font-size: var(--text-body); padding: 14px 0; }
 .is-dual .todo-add { margin: 8px 0 0 -8px; }
 .todo-view footer { flex: none; min-height: 46px; display: flex; align-items: center; gap: 9px; padding: 9px clamp(18px, 3cqi, 34px); border-top: 1px solid hsl(var(--border)); }
 .todo-view footer:empty { display: none; }
-.todo-view .todo-add { color: var(--todo-blue); padding: 0 8px; min-height: 27px; gap: 6px; border-radius: 6px; font-size: 12px; }
+.todo-view .todo-add { color: var(--todo-blue); padding: 0 8px; min-height: 27px; gap: 6px; border-radius: 6px; font-size: var(--text-small); }
 .todo-views { display: flex; align-items: center; margin-left: auto; gap: 6px; }
 .todo-views button { color: var(--todo-secondary); height: 27px; min-width: 28px; padding: 0 6px; border-radius: 6px; }
 .todo-views button:hover, .todo-quiet:hover { color: inherit; background: hsl(var(--muted)); }
@@ -121,13 +121,13 @@
   field-sizing: content;
   resize: none;
   overflow-wrap: anywhere;
-  line-height: 23px;
+  line-height: 1.5;
   padding: 3px 5px;
   min-height: 29px;
   max-height: 110px;
-  font-size: 14px;
+  font-size: var(--text-content);
 }
-.todo-editor textarea + textarea { font-size: 12px; color: var(--todo-secondary); margin-top: 4px; }
+.todo-editor textarea + textarea { font-size: var(--text-small); color: var(--todo-secondary); margin-top: 4px; }
 .todo-actions, .todo-buttons { display: flex; align-items: center; gap: 6px; }
 .todo-actions { flex-wrap: wrap; margin-top: 14px; }
 .todo-dialog .todo-actions { justify-content: flex-end; }
@@ -142,20 +142,20 @@
   background: hsl(var(--foreground) / .05);
   padding: 6px 8px;
   border-radius: 7px;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 .todo-picker select { opacity: 0; width: 100%; height: 100%; position: absolute; inset: 0; appearance: none; cursor: pointer; }
 .todo-picker:focus-within { color: var(--todo-blue); background: hsl(var(--accent)); }
-.todo-action { line-height: 18px; min-height: 28px; padding: 5px 12px; border-radius: 7px; background: var(--todo-blue); color: hsl(var(--primary-foreground)); font-size: 13px; font-weight: 500; }
+.todo-action { line-height: 1.4; min-height: 28px; padding: 5px 12px; border-radius: 7px; background: var(--todo-blue); color: hsl(var(--primary-foreground)); font-size: var(--text-body); font-weight: 500; }
 .todo-action:hover { filter: brightness(1.06); }
-.todo-quiet { padding: 6px 8px; border-radius: 7px; color: var(--todo-secondary); font-size: 13px; }
-.todo-error { font-size: 12px; color: hsl(var(--destructive)); margin-top: 6px; }
+.todo-quiet { padding: 6px 8px; border-radius: 7px; color: var(--todo-secondary); font-size: var(--text-body); }
+.todo-error { font-size: var(--text-small); color: hsl(var(--destructive)); margin-top: 6px; }
 .todo-view > .todo-error { padding: 8px var(--todo-gutter); }
 .todo-error button { text-decoration: underline; }
 .todo-dialog { width: min(360px, 92%); margin: auto; padding: 0; background: hsl(var(--card)); color: inherit; border-radius: 15px; box-shadow: var(--shadow-popover); max-height: 95%; overflow: auto; border: none; }
 .todo-dialog::backdrop { background: #0002; backdrop-filter: blur(2px); }
 .todo-dialog form { padding: 20px; }
-.todo-dialog h3 { color: inherit; font-size: 17px; font-weight: 600; margin: 0 0 15px; padding: 0; }
+.todo-dialog h3 { color: inherit; font-size: calc(var(--text-body) + 4px); font-weight: 600; margin: 0 0 15px; padding: 0; }
 .todo-dialog input { width: 100%; background: hsl(var(--sidebar)); padding: 8px 10px; border-radius: 7px; }
 .todo-notice {
   position: absolute;
@@ -167,7 +167,7 @@
   border: 1px solid hsl(var(--border));
   border-radius: 10px;
   box-shadow: var(--shadow-popover);
-  font-size: 13px;
+  font-size: var(--text-body);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -184,5 +184,5 @@
 @media (pointer: coarse) {
   .todo-page { --todo-row: 46px; }
   .todo-sidebar .todo-nav, .todo-views button, .todo-view .todo-add { min-height: 44px; min-width: 44px; }
-  .todo-page textarea { font-size: 16px; }
+  .todo-page textarea { font-size: var(--text-heading); }
 }

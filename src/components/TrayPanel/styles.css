@@ -15,7 +15,7 @@ html.tray-window, html.tray-window body, html.tray-window #root { background: tr
   border-radius: 13px;
   background: hsl(var(--popover));
   color: var(--tray-text);
-  font-size: 13px;
+  font-size: var(--text-body);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -33,7 +33,7 @@ html.tray-window, html.tray-window body, html.tray-window #root { background: tr
   gap: 6px;
 }
 .tray-panel-header, .tray-panel-footer { flex: none; }
-.tray-panel-header h1 { flex: 1; font-weight: 600; font-size: 13px; }
+.tray-panel-header h1 { flex: 1; font-weight: 600; font-size: var(--text-body); }
 .tray-panel .tray-tool {
   flex: none;
   width: 28px;
@@ -57,7 +57,7 @@ html.tray-window, html.tray-window body, html.tray-window #root { background: tr
   border-radius: 8px;
   background: var(--tray-hover);
 }
-.tray-panel-tabs button { flex: 1; min-height: 27px; border-radius: 6px; font-size: 12px; }
+.tray-panel-tabs button { flex: 1; min-height: 27px; border-radius: 6px; font-size: var(--text-small); }
 .tray-panel-tabs button:hover { background: hsl(var(--foreground) / .04); }
 .tray-panel-tabs button[aria-selected="true"] {
   background: hsl(var(--popover));
@@ -67,7 +67,7 @@ html.tray-window, html.tray-window body, html.tray-window #root { background: tr
 .tray-panel-tabs button:focus-visible { outline-offset: -1px; }
 .tray-panel-content { flex: 1; min-height: 0; overflow-y: auto; outline-offset: -3px; }
 .app-tray-popup .tray-panel-content { flex: 0 1 auto; }
-.tray-panel-summary { justify-content: space-between; padding: 2px 7px 6px; color: var(--tray-secondary); font-size: 11.5px; }
+.tray-panel-summary { justify-content: space-between; padding: 2px 7px 6px; color: var(--tray-secondary); font-size: var(--text-meta); }
 .tray-panel-empty {
   display: flex;
   flex-direction: column;
@@ -77,16 +77,16 @@ html.tray-window, html.tray-window body, html.tray-window #root { background: tr
   min-height: 140px;
   color: var(--tray-secondary);
 }
-.tray-panel-error { color: hsl(var(--destructive)); overflow-wrap: anywhere; padding: 6px; font-size: 12px; }
+.tray-panel-error { color: hsl(var(--destructive)); overflow-wrap: anywhere; padding: 6px; font-size: var(--text-small); }
 .tray-panel-error button { color: var(--tray-focus); margin-left: 8px; }
 .tray-panel-run { padding: 9px 6px; border-bottom: 1px solid var(--tray-separator); }
-.tray-run-detail { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--tray-secondary); font-size: 11px; }
+.tray-run-detail { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--tray-secondary); font-size: var(--text-caption); }
 .tray-run-detail time { flex: none; margin-left: auto; }
 .tray-panel-run-heading > button { display: flex; flex-direction: column; min-width: 0; flex: 1; text-align: left; }
-.tray-panel-run-heading strong { font-size: 13px; line-height: 19px; font-weight: 600; }
-.tray-panel-run-heading > button > span { color: var(--tray-secondary); font-size: 12px; line-height: 17px; }
+.tray-panel-run-heading strong { font-size: var(--text-body); line-height: 1.4; font-weight: 600; }
+.tray-panel-run-heading > button > span { color: var(--tray-secondary); font-size: var(--text-small); line-height: 1.4; }
 .tray-panel-run-heading > button:hover { color: var(--tray-focus); }
-.tray-panel-status { flex: none; gap: 5px; color: var(--tray-green); font-size: 11.5px; white-space: nowrap; }
+.tray-panel-status { flex: none; gap: 5px; color: var(--tray-green); font-size: var(--text-meta); white-space: nowrap; }
 .tray-panel-status[data-busy="true"] { color: hsl(var(--warning)); }
 .tray-panel-status i, .tray-project-running-dot { background: currentColor; width: 6px; height: 6px; border-radius: 50%; flex: none; }
 .tray-run-actions { gap: 0; }
@@ -96,8 +96,8 @@ html.tray-window, html.tray-window body, html.tray-window #root { background: tr
   padding-top: 5px;
   border-top: 1px solid var(--tray-separator);
   color: var(--tray-secondary);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 .tray-panel-footer button { border-radius: 6px; padding: 0 8px; min-height: 27px; }
 .tray-panel-footer button:hover { background: var(--tray-hover); color: var(--tray-focus); }
-.tray-panel-footer kbd { font-size: 11px; padding-right: 6px; }
+.tray-panel-footer kbd { font-size: var(--text-caption); padding-right: 6px; }
